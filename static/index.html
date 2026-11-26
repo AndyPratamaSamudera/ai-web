@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Web</title>
+  <link rel="icon" type="image/svg+xml" href="img/favicon.svg" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="ambient-glow" aria-hidden="true"></div>
+  <div class="app-layout">
+    <!-- ===== Sidebar ===== -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <img class="brand-logo" src="img/logo.svg" alt="" width="20" height="20" />
+          <span class="brand-name">AI Web</span>
+        </div>
+        <button class="mobile-only-btn sidebar-close" id="sidebarClose" aria-label="Close">✕</button>
+      </div>
+
+      <button class="btn-new-chat" id="newChatBtn">
+        <span>+ New chat</span>
+      </button>
+
+      <div class="sidebar-section-title">History</div>
+      <div class="chat-list" id="chatList">
+        <!-- Rendered by JS -->
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="status-info">
+          <span id="statusModelsText">Loading…</span>
+          <span class="status-sep">/</span>
+          <span id="statusDbText">PostgreSQL</span>
+        </div>
+        <button class="btn-logout" id="logoutBtn">Logout</button>
+      </div>
+    </aside>
+
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- ===== Main Workspace ===== -->
+    <main class="main-content">
+      <!-- Topbar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="topbar-menu-btn" id="sidebarOpen" aria-label="Open menu">☰</button>
+
+          <!-- Model Selector Chip -->
+          <div class="model-chip-wrap">
+            <button class="model-chip" id="modelChip" aria-haspopup="true">
+              <span class="model-chip-dot"></span>
+              <span class="model-chip-name" id="modelChipName">Auto</span>
+              <span class="model-chip-arrow">▾</span>
+            </button>
+
+            <!-- Dropdown -->
+            <div class="model-dropdown" id="modelDropdown" hidden>
+              <div class="dropdown-header">AI Models</div>
+              <div class="dropdown-list" id="dropdownModelList">
+                <!-- Rendered by JS -->
+              </div>
+              <div class="dropdown-footer">
+                <button type="button" class="btn-dropdown-action" id="dropdownManageBtn">
+                  Manage models →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button class="nav-text-btn" id="openApiKeysBtn">API Keys</button>
+          <button class="nav-text-btn" id="openModelsBtn">Models</button>
+        </div>
+      </header>
+
+      <!-- Chat View -->
+      <section class="chat-viewport" id="chatViewport">
+        <!-- Welcome Screen -->
+        <div class="welcome-screen" id="welcomeScreen">
+          <img class="welcome-logo" src="img/logo.svg" alt="" width="48" height="48" />
+          <div class="welcome-title">AI Web</div>
+          <div class="welcome-desc">High-performance, minimal, and unbuffered AI workspace.</div>
+
+          <div class="quick-prompts">
+            <button class="prompt-card" data-prompt="Write a clean modular service architecture in Go">
+              <span class="prompt-title">Code Analysis</span>
+              <span class="prompt-desc">Clean architecture & high performance</span>
+            </button>
+            <button class="prompt-card" data-prompt="Explain zero-copy streaming and server I/O efficiency">
+              <span class="prompt-title">Explore Concepts</span>
+              <span class="prompt-desc">Low-latency compute optimization</span>
+            </button>
+            <button class="prompt-card" data-prompt="Draft a clear and concise technical design document">
+              <span class="prompt-title">Summarize Text</span>
+              <span class="prompt-desc">Structured technical summary</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Messages Stream -->
+        <div class="messages-container" id="messagesContainer"></div>
+      </section>
+
+      <!-- Composer Bar -->
+      <footer class="composer-container">
+        <!-- Auto Route Notification -->
+        <div class="route-banner" id="routeBanner" hidden>
+          <span class="route-dot"></span>
+          <span id="routeBannerText">Auto-routing active</span>
+        </div>
+
+        <!-- Attachment Preview Bar -->
+        <div class="attachment-bar" id="attachmentBar" hidden></div>
+
+        <!-- Input Box -->
+        <div class="composer-box">
+          <input type="file" id="fileInput" multiple hidden accept="image/*,audio/*,video/*,.pdf,.txt,.md,.json,.csv" />
+          <button type="button" class="btn-attach" id="attachBtn" title="Attach file">+ File</button>
+
+          <textarea id="chatInput" class="composer-input" rows="1" placeholder="Type an instruction or message…"></textarea>
+
+          <button type="button" class="btn-send" id="sendBtn" disabled>Send</button>
+        </div>
+
+        <div class="composer-caption">
+          Enter to send · Shift+Enter for new line
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- ===== Modal Backdrop ===== -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden></div>
+
+  <!-- ===== Model Manager Modal ===== -->
+  <div class="modal" id="modelsModal" hidden>
+    <div class="modal-header">
+      <div class="modal-title" id="modelsModalTitle">Model AI</div>
+      <button type="button" class="modal-close" id="modelsModalClose" aria-label="Close">✕</button>
+    </div>
+
+    <div class="modal-body">
+      <!-- View 1: List Models View -->
+      <div id="modelListView">
+        <div class="model-list-toolbar">
+          <button type="button" class="btn-solid btn-add-model" id="btnAddModel">+ Add Model</button>
+        </div>
+
+        <div class="model-cards" id="modelCardsContainer">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+
+      <!-- View 2: Add/Edit Model Form View -->
+      <div id="modelFormView" hidden>
+        <form id="modelForm" class="model-form">
+          <input type="hidden" id="editModelOldId" />
+
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="formModelId">Model ID</label>
+              <input type="text" id="formModelId" placeholder="e.g. gemini-3.5-flash" required />
+            </div>
+            <div class="form-group flex-1">
+              <label for="formModelName">Display Name</label>
+              <input type="text" id="formModelName" placeholder="e.g. Gemini 3.5 Flash" required />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="formModelVendor">Vendor</label>
+              <input type="text" id="formModelVendor" placeholder="e.g. Google, Groq, OpenAI" />
+            </div>
+            <div class="form-group flex-1">
+              <label for="formModelFormat">API Format</label>
+              <select id="formModelFormat">
+                <option value="openai">OpenAI Compatible (Groq, DeepSeek, etc.)</option>
+                <option value="google">Google Gemini</option>
+                <option value="anthropic">Anthropic Claude</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="formBaseUrl">Base URL / Endpoint</label>
+            <input type="text" id="formBaseUrl" placeholder="https://api.groq.com/openai/v1/chat/completions" required />
+          </div>
+
+          <div class="form-row">
+            <div class="form-group flex-1">
+              <label for="formApiKey">API Key</label>
+              <input type="password" id="formApiKey" placeholder="Provider API key" />
+            </div>
+            <div class="form-group flex-1">
+              <label for="formApiModel">Provider Model Name</label>
+              <input type="text" id="formApiModel" placeholder="Leave empty if same as Model ID" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">Capabilities</span>
+            <div class="caps-checkboxes">
+              <label class="check-item"><input type="checkbox" name="caps" value="text" checked /> <span>Text</span></label>
+              <label class="check-item"><input type="checkbox" name="caps" value="vision" /> <span>Vision</span></label>
+              <label class="check-item"><input type="checkbox" name="caps" value="code" /> <span>Code</span></label>
+              <label class="check-item"><input type="checkbox" name="caps" value="document" /> <span>Document</span></label>
+              <label class="check-item"><input type="checkbox" name="caps" value="audio" /> <span>Audio</span></label>
+              <label class="check-item"><input type="checkbox" name="caps" value="video" /> <span>Video</span></label>
+            </div>
+          </div>
+
+          <div id="modelFormStatus" class="form-status" hidden></div>
+
+          <div class="form-actions">
+            <button type="button" class="btn-subtle btn-test-conn" id="btnTestModelForm">Test Connection</button>
+            <button type="button" class="btn-subtle" id="btnCancelModelForm">Cancel</button>
+            <button type="submit" class="btn-solid" id="btnSaveModelForm">Save Model</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== API Keys Modal ===== -->
+  <div class="modal" id="apiKeysModal" hidden>
+    <div class="modal-header">
+      <div class="modal-title">API Keys</div>
+      <button type="button" class="modal-close" id="apiKeysModalClose" aria-label="Close">✕</button>
+    </div>
+
+    <div class="modal-body">
+      <p class="modal-desc">
+        Call models from terminal (curl), bots, or external scripts:
+      </p>
+
+      <!-- Curl Snippet Box with Copy Button -->
+      <div class="curl-snippet-box">
+        <textarea id="curlSnippetCode" class="curl-snippet" rows="5" readonly spellcheck="false"></textarea>
+        <button type="button" class="btn-copy-snippet" id="btnCopyCurl">Copy</button>
+      </div>
+      <p class="snippet-hint">
+        <code>conversationId</code> is optional. Reuse the same value to continue a conversation — only send the new message, history is loaded on the server.
+        Leave it out and a new conversation is created; its ID is returned in the <code>conversation</code> / <code>done</code> event and the <code>X-Conversation-Id</code> header.
+      </p>
+
+      <!-- Created Key Banner -->
+      <div class="key-created-banner" id="keyCreatedBanner" hidden>
+        <div class="key-created-title">New API Key Created</div>
+        <div class="key-copy-group">
+          <input type="text" id="rawKeyInput" readonly />
+          <button type="button" class="btn-subtle" id="btnCopyKey">Copy</button>
+        </div>
+        <div class="key-created-hint">Save this key now. It will not be shown again.</div>
+      </div>
+
+      <!-- Add Key Form -->
+      <form id="createKeyForm" class="create-key-form">
+        <input type="text" id="keyNameInput" placeholder="Key label (e.g. Laptop Terminal)" required />
+        <button type="submit" class="btn-solid">+ Create Key</button>
+      </form>
+
+      <div class="key-list-header">Active Keys</div>
+      <div class="key-list" id="keyListContainer">
+        <!-- Rendered by JS -->
+      </div>
+    </div>
+  </div>
+
+  <script src="js/app.js"></script>
+  <script>
+    // Live Reload in dev mode
+    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      try {
+        const es = new EventSource('/api/dev/events');
+        es.onmessage = (e) => {
+          if (e.data === 'reload') {
+            window.location.reload();
+          }
+        };
+      } catch (e) {}
+    }
+  </script>
+</body>
+</html>

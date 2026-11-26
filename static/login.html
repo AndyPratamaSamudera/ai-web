@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>Sign In - AI Web</title>
+  <link rel="icon" type="image/svg+xml" href="img/favicon.svg" />
+  <link rel="stylesheet" href="css/login.css" />
+</head>
+<body>
+  <main class="login-container">
+    <div class="login-card">
+      <div class="login-header">
+        <img class="login-logo" src="img/logo.svg" alt="" width="44" height="44" />
+        <h1 class="login-title">AI Web</h1>
+      </div>
+
+      <form id="loginForm" class="login-form" autocomplete="on">
+        <div class="form-group">
+          <label for="username">Username</label>
+          <input type="text" id="username" name="username" autocomplete="username" placeholder="Username" required autofocus />
+        </div>
+
+        <div class="form-group">
+          <label for="password">Password</label>
+          <div class="password-wrap">
+            <input type="password" id="password" name="password" autocomplete="current-password" placeholder="••••••••" required />
+            <button type="button" id="togglePass" class="toggle-pass" aria-label="Show password" tabindex="-1">show</button>
+          </div>
+        </div>
+
+        <div id="loginError" class="login-error" hidden></div>
+
+        <button type="submit" id="submitBtn" class="btn-submit">Sign In</button>
+      </form>
+    </div>
+  </main>
+
+  <script src="js/login.js"></script>
+  <script>
+    // Live Reload in dev mode
+    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      try {
+        const es = new EventSource('/api/dev/events');
+        es.onmessage = (e) => {
+          if (e.data === 'reload') {
+            window.location.reload();
+          }
+        };
+      } catch (e) {}
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,118 @@
+package config
+
+import (
+	"bufio"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+type Config struct {
+	DatabaseURL     string
+	Port            string
+	AuthUsername    string
+	AuthPassword    string
+	SessionTTLHours int
+	CookieSecure    bool
+	DevMode         bool
+	StaticDir       string
+	PublicURL       string // public base URL, e.g. https://ai.example.com (shown in the curl snippet)
+}
+
+func Load() *Config {
+	loadEnvFile()
+
+	cfg := &Config{
+		DatabaseURL:     getEnv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/ai"),
+		Port:            getEnv("PORT", "3000"),
+		AuthUsername:    strings.ToLower(strings.TrimSpace(getEnv("AUTH_USERNAME", "admin"))),
+		AuthPassword:    getEnv("AUTH_PASSWORD", ""),
+		SessionTTLHours: 168,
+		CookieSecure:    getEnv("COOKIE_SECURE", "0") == "1",
+		DevMode:         getEnv("DEV", "1") == "1" || getEnv("DEV_MODE", "true") == "true",
+	}
+
+	cfg.PublicURL = strings.TrimRight(strings.TrimSpace(getEnv("PUBLIC_URL", "http://localhost:"+cfg.Port)), "/")
+
+	if ttlStr := os.Getenv("SESSION_TTL_HOURS"); ttlStr != "" {
+		if ttl, err := strconv.Atoi(ttlStr); err == nil && ttl > 0 {
+			cfg.SessionTTLHours = ttl
+		}
+	}
+
+	cfg.StaticDir = resolveStaticDir()
+	if cfg.StaticDir != "" {
+		cfg.DevMode = true
+	}
+
+	return cfg
+}
+
+func resolveStaticDir() string {
+	candidates := []string{
+		"static",
+		"ai-web/static",
+	}
+
+	if exe, err := os.Executable(); err == nil {
+		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "static"))
+	}
+
+	for _, c := range candidates {
+		if fi, err := os.Stat(c); err == nil && fi.IsDir() {
+			if abs, err := filepath.Abs(c); err == nil {
+				return abs
+			}
+			return c
+		}
+	}
+	return ""
+}
+
+func getEnv(key, fallback string) string {
+	if val := os.Getenv(key); val != "" {
+		return val
+	}
+	return fallback
+}
+
+func loadEnvFile() {
+	paths := []string{".env", "../.env"}
+	for _, p := range paths {
+		if abs, err := filepath.Abs(p); err == nil {
+			if _, err := os.Stat(abs); err == nil {
+				parseEnv(abs)
+				break
+			}
+		}
+	}
+}
+
+func parseEnv(filePath string) {
+	file, err := os.Open(filePath)
+	if err != nil {
+		return
+	}
+	defer file.Close()
+
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		eqIdx := strings.Index(line, "=")
+		if eqIdx == -1 {
+			continue
+		}
+		key := strings.TrimSpace(line[:eqIdx])
+		val := strings.TrimSpace(line[eqIdx+1:])
+		if len(val) >= 2 && ((val[0] == '"' && val[len(val)-1] == '"') || (val[0] == '\'' && val[len(val)-1] == '\'')) {
+			val = val[1 : len(val)-1]
+		}
+		if os.Getenv(key) == "" {
+			os.Setenv(key, val)
+		}
+	}
+}

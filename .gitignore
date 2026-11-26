@@ -1,0 +1,16 @@
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Build output (build on the server with: go build -o ai-web .)
+/ai-web
+*.exe
+/bin/
+/dist/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
