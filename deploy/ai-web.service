@@ -1,0 +1,25 @@
+[Unit]
+Description=ai-web - self-hosted AI chat
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Folder where the repo was cloned (must contain .env and the ai-web binary)
+WorkingDirectory=/opt/ai-web
+ExecStart=/opt/ai-web/ai-web
+# Overrides PORT from .env
+Environment=PORT=3004
+
+Restart=always
+RestartSec=5
+
+# Run as root by default; uncomment to use a dedicated user instead
+# User=aiweb
+# Group=aiweb
+
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
