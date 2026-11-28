@@ -21,6 +21,7 @@ A self-hosted, ultra-lightweight, high-speed AI chat web app written in **Go**. 
   - OpenAI-compatible (OpenAI, Groq, DeepSeek, OpenRouter, Ollama, etc.)
   - Google Gemini (`generativelanguage.googleapis.com`)
   - Anthropic (Claude Messages API)
+  - Local AI (self-hosted RAG server with `/api/v1/chat/stream`, no API key needed)
 - **Smart auto-routing**: detects the required capability (image/audio/document attachments or text keywords) and picks the best-matching model from the database.
 - **Central PostgreSQL storage**: tables `models`, `chats`, `messages`, `users`, `sessions`, `api_keys`.
 - **Secure authentication**:
@@ -99,3 +100,17 @@ curl -N -X POST http://localhost:3000/api/chat \
 - `model` (optional): a model ID, or empty / `"auto"` for auto-routing.
 
 The URL in the curl example shown in the API Keys menu comes from `PUBLIC_URL` in `.env` (default `http://localhost:$PORT`).
+
+---
+
+## 🏠 Using a Local AI (RAG server)
+
+In the **Models** menu, add a model with API Format **Local AI**:
+
+- **Base URL**: the server root or one of its chat endpoints, e.g. `http://100.97.96.118:8000`. Request options go in the query string:
+  `http://100.97.96.118:8000?mode=general&reply_language=en`
+  Supported options: `mode` (`hybrid` / `memory` / `general`), `reply_language` (`auto` / `id` / `en`), `agent_id`, `top_k`, `source_id`, `language`.
+- **API Key**: optional (sent as `Authorization: Bearer ...` when set).
+- **Provider Model Name**: ignored; pick the agent with `agent_id` instead.
+
+Replies stream from `POST /api/v1/chat/stream`. The endpoint takes a single message, so recent conversation turns are folded into the prompt as context. The first image attached to the message is sent as `image_base64`.

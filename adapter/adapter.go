@@ -54,9 +54,26 @@ func StreamChat(ctx context.Context, p StreamParams) error {
 		return streamGoogle(ctx, p)
 	case "anthropic":
 		return streamAnthropic(ctx, p)
+	case "local":
+		return streamLocal(ctx, p)
 	default:
 		return fmt.Errorf("unknown model format: %s", format)
 	}
+}
+
+// RequiresKey reports whether a format needs an API key. Self-hosted "local"
+// servers usually run without one.
+func RequiresKey(format string) bool {
+	return strings.ToLower(strings.TrimSpace(format)) != "local"
+}
+
+// ValidFormat reports whether format is a supported API format.
+func ValidFormat(format string) bool {
+	switch format {
+	case "openai", "google", "anthropic", "local":
+		return true
+	}
+	return false
 }
 
 func TestModel(ctx context.Context, format, baseURL, apiKey, model string) (string, error) {

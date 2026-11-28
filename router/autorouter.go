@@ -102,7 +102,7 @@ func loadUsableModels(ctx context.Context, database *db.DB) ([]db.Model, error) 
       FROM models m
       LEFT JOIN providers p ON p.id = m.provider_id
      WHERE (m.base_url IS NOT NULL AND m.base_url <> '')
-       AND (m.api_key IS NOT NULL AND m.api_key <> '')
+       AND ((m.api_key IS NOT NULL AND m.api_key <> '') OR m.api_format = 'local')
      ORDER BY m.priority ASC, array_length(m.capabilities, 1) ASC
 	`
 	rows, err := database.Pool.Query(ctx, query)

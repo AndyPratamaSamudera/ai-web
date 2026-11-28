@@ -129,7 +129,7 @@ func (d *DB) InitSchema(ctx context.Context) error {
       provider_id  VARCHAR(64),
       api_model    VARCHAR(160),
       api_format   VARCHAR(20) DEFAULT 'openai'
-           CHECK (api_format IN ('openai', 'google', 'anthropic')),
+           CHECK (api_format IN ('openai', 'google', 'anthropic', 'local')),
       api_key      TEXT,
       base_url     VARCHAR(255)
     );
@@ -138,7 +138,7 @@ func (d *DB) InitSchema(ctx context.Context) error {
       id          VARCHAR(64) PRIMARY KEY,
       name        VARCHAR(120) NOT NULL,
       format      VARCHAR(20)  NOT NULL DEFAULT 'openai'
-                  CHECK (format IN ('openai', 'google', 'anthropic')),
+                  CHECK (format IN ('openai', 'google', 'anthropic', 'local')),
       base_url    VARCHAR(255) NOT NULL,
       api_key_env VARCHAR(80),
       notes       TEXT,
@@ -202,6 +202,11 @@ func (d *DB) InitSchema(ctx context.Context) error {
 		"ALTER TABLE models ADD COLUMN IF NOT EXISTS api_format VARCHAR(20) DEFAULT 'openai'",
 		"ALTER TABLE models ADD COLUMN IF NOT EXISTS api_key TEXT",
 		"ALTER TABLE models ADD COLUMN IF NOT EXISTS base_url VARCHAR(255)",
+		// Allow the "local" format on databases created before it existed.
+		"ALTER TABLE models DROP CONSTRAINT IF EXISTS models_api_format_check",
+		"ALTER TABLE models ADD CONSTRAINT models_api_format_check CHECK (api_format IN ('openai', 'google', 'anthropic', 'local'))",
+		"ALTER TABLE providers DROP CONSTRAINT IF EXISTS providers_format_check",
+		"ALTER TABLE providers ADD CONSTRAINT providers_format_check CHECK (format IN ('openai', 'google', 'anthropic', 'local'))",
 	}
 	for _, m := range migrations {
 		_, _ = d.Pool.Exec(ctx, m)

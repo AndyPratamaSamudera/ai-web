@@ -226,18 +226,18 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 		baseURL := strings.TrimSpace(req.BaseURL)
 		apiKey := strings.TrimSpace(req.ApiKey)
 
-		if id == "" || name == "" || baseURL == "" || apiKey == "" {
+		apiFormat := strings.ToLower(strings.TrimSpace(req.ApiFormat))
+		if !adapter.ValidFormat(apiFormat) {
+			apiFormat = "openai"
+		}
+
+		if id == "" || name == "" || baseURL == "" || (apiKey == "" && adapter.RequiresKey(apiFormat)) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "id, name, base_url, and api_key are required"})
 			return
 		}
 		if id == "auto" || strings.ToLower(name) == "auto" {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The name or ID 'auto' is reserved for Auto-Routing"})
 			return
-		}
-
-		apiFormat := strings.ToLower(strings.TrimSpace(req.ApiFormat))
-		if apiFormat != "openai" && apiFormat != "google" && apiFormat != "anthropic" {
-			apiFormat = "openai"
 		}
 
 		caps := req.Capabilities
@@ -283,7 +283,7 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		m.HasKey = true
+		m.HasKey = apiKey != ""
 		writeJSON(w, http.StatusCreated, m)
 
 	default:
@@ -333,12 +333,12 @@ func (s *Server) handleModelTest(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "Base URL (endpoint) is required"})
 		return
 	}
-	if apiKey == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "API key is required"})
-		return
-	}
 	if apiFormat == "" {
 		apiFormat = "openai"
+	}
+	if apiKey == "" && adapter.RequiresKey(apiFormat) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "API key is required"})
+		return
 	}
 
 	sample, err := adapter.TestModel(r.Context(), apiFormat, baseURL, apiKey, apiModel)
@@ -411,6 +411,9 @@ func (s *Server) handleModelItem(w http.ResponseWriter, r *http.Request) {
 		apiFormat := current.ApiFormat
 		if req.ApiFormat != "" {
 			apiFormat = strings.ToLower(strings.TrimSpace(req.ApiFormat))
+			if !adapter.ValidFormat(apiFormat) {
+				apiFormat = "openai"
+			}
 		}
 
 		caps := current.Capabilities
@@ -783,7 +786,7 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": fmt.Sprintf("Model '%s' not found", modelID)})
 			return
 		}
-		if m.BaseURL == "" || !m.HasKey {
+		if m.BaseURL == "" || (!m.HasKey && adapter.RequiresKey(m.ApiFormat)) {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{
 				"error": fmt.Sprintf("Model '%s' has no Base URL or API key", m.Name),
 			})
