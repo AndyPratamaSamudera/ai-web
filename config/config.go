@@ -18,6 +18,10 @@ type Config struct {
 	DevMode         bool
 	StaticDir       string
 	PublicURL       string // public base URL, e.g. https://ai.example.com (shown in the curl snippet)
+	// HistoryLimit caps how many stored messages of a conversationId are sent
+	// back to the model, so long-lived API conversations do not grow the prompt
+	// without bound (and hit provider tokens-per-minute limits).
+	HistoryLimit int
 }
 
 func Load() *Config {
@@ -31,6 +35,13 @@ func Load() *Config {
 		SessionTTLHours: 168,
 		CookieSecure:    getEnv("COOKIE_SECURE", "0") == "1",
 		DevMode:         getEnv("DEV", "1") == "1" || getEnv("DEV_MODE", "true") == "true",
+		HistoryLimit:    20,
+	}
+
+	if limitStr := os.Getenv("CHAT_HISTORY_LIMIT"); limitStr != "" {
+		if limit, err := strconv.Atoi(limitStr); err == nil && limit >= 0 {
+			cfg.HistoryLimit = limit
+		}
 	}
 
 	cfg.PublicURL = strings.TrimRight(strings.TrimSpace(getEnv("PUBLIC_URL", "http://localhost:"+cfg.Port)), "/")

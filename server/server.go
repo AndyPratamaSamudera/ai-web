@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"path"
@@ -759,6 +760,7 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		if convTitle == "" {
 			convTitle = titleFromMessages(newMessages)
 		}
+		history = trimHistory(history, s.cfg.HistoryLimit)
 		req.Messages = append(history, newMessages...)
 	}
 
@@ -768,40 +770,45 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var chosenModel *db.Model
-	var autoRouteInfo map[string]any
-
+	// Build an ordered candidate list. If the first model fails before it
+	// streams anything (rate limit, quota, outage), the next one answers.
+	capability, reason := router.DetectCapability(req.Messages)
 	modelID := strings.TrimSpace(req.Model)
-	if modelID == "" || strings.EqualFold(modelID, "auto") {
-		capability, reason := router.DetectCapability(req.Messages)
-		m, err := router.ResolveAutoModel(r.Context(), s.database, capability)
-		if err != nil || m == nil {
-			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{
-				"error": "No active model with a Base URL and API key in the database",
-				"hint":  "Add a model from the Models menu before starting a chat.",
-			})
-			return
-		}
-		chosenModel = m
-		autoRouteInfo = map[string]any{
-			"capability": capability,
-			"reason":     reason,
-			"modelId":    m.ID,
-			"modelName":  m.Name,
-		}
+	autoRouted := modelID == "" || strings.EqualFold(modelID, "auto")
+	if autoRouted {
+		modelID = ""
 	} else {
 		m, err := s.database.GetModel(r.Context(), modelID)
 		if err != nil || m == nil {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": fmt.Sprintf("Model '%s' not found", modelID)})
 			return
 		}
-		if m.BaseURL == "" || m.ApiKey == "" {
+		if m.BaseURL == "" || !m.HasKey {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{
 				"error": fmt.Sprintf("Model '%s' has no Base URL or API key", m.Name),
 			})
 			return
 		}
-		chosenModel = m
+		modelID = m.ID // the request may name the model by display name
+	}
+	candidates, err := router.ResolveCandidates(r.Context(), s.database, capability, modelID)
+	if err != nil || len(candidates) == 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{
+			"error": "No active model with a Base URL and API key in the database",
+			"hint":  "Add a model from the Models menu before starting a chat.",
+		})
+		return
+	}
+	if !autoRouted && candidates[0].ID != modelID {
+		// The requested model is in cooldown; still try it first since it was asked for.
+		for i := range candidates {
+			if candidates[i].ID == modelID {
+				picked := candidates[i]
+				candidates = append(candidates[:i:i], candidates[i+1:]...)
+				candidates = append([]db.Model{picked}, candidates...)
+				break
+			}
+		}
 	}
 
 	// Setup SSE headers (unbuffered, zero delay)
@@ -827,33 +834,66 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		sendSSE("conversation", map[string]string{"conversationId": convID})
 	}
 
-	if autoRouteInfo != nil {
-		sendSSE("route", autoRouteInfo)
+	var (
+		fullContent     strings.Builder
+		chosenModel     *db.Model
+		targetModelName string
+		failures        []string
+	)
+	for i := range candidates {
+		m := &candidates[i]
+		apiModel := m.ID
+		if m.ApiModel != nil && *m.ApiModel != "" {
+			apiModel = *m.ApiModel
+		}
+		if autoRouted || i > 0 {
+			sendSSE("route", map[string]any{
+				"capability": capability,
+				"reason":     reason,
+				"modelId":    m.ID,
+				"modelName":  m.Name,
+				"fallback":   i > 0,
+			})
+		}
+
+		streamed := false
+		err := adapter.StreamChat(r.Context(), adapter.StreamParams{
+			Format:      m.ApiFormat,
+			BaseURL:     m.BaseURL,
+			ApiKey:      m.ApiKey,
+			Model:       apiModel,
+			Messages:    req.Messages,
+			System:      req.System,
+			Temperature: req.Temperature,
+			OnDelta: func(chunk string) {
+				streamed = true
+				fullContent.WriteString(chunk)
+				sendSSE("delta", map[string]string{"text": chunk})
+			},
+		})
+		if err == nil && strings.TrimSpace(fullContent.String()) == "" {
+			err = fmt.Errorf("empty reply")
+		}
+		if err == nil {
+			router.MarkHealthy(m.ID)
+			chosenModel, targetModelName = m, apiModel
+			break
+		}
+		if r.Context().Err() != nil {
+			return // client went away
+		}
+		failures = append(failures, fmt.Sprintf("%s: %v", m.Name, err))
+		router.MarkFailed(m.ID, cooldownFor(err))
+		log.Printf("chat: model %s failed (%v)", m.Name, err)
+		if streamed {
+			// Part of the answer already reached the client; switching models
+			// now would produce a garbled reply, so stop here.
+			sendSSE("error", map[string]string{"error": err.Error()})
+			return
+		}
 	}
-
-	targetModelName := chosenModel.ID
-	if chosenModel.ApiModel != nil && *chosenModel.ApiModel != "" {
-		targetModelName = *chosenModel.ApiModel
-	}
-
-	var fullContent strings.Builder
-
-	err := adapter.StreamChat(r.Context(), adapter.StreamParams{
-		Format:      chosenModel.ApiFormat,
-		BaseURL:     chosenModel.BaseURL,
-		ApiKey:      chosenModel.ApiKey,
-		Model:       targetModelName,
-		Messages:    req.Messages,
-		System:      req.System,
-		Temperature: req.Temperature,
-		OnDelta: func(chunk string) {
-			fullContent.WriteString(chunk)
-			sendSSE("delta", map[string]string{"text": chunk})
-		},
-	})
-
-	if err != nil {
-		sendSSE("error", map[string]string{"error": err.Error()})
+	if chosenModel == nil {
+		sendSSE("error", map[string]string{"error": "All models failed: " + strings.Join(failures, " | ")})
 		return
 	}
 
@@ -861,10 +901,11 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		"text":       fullContent.String(),
 		"model":      targetModelName,
 		"modelName":  chosenModel.Name,
-		"autoRouted": autoRouteInfo != nil,
+		"autoRouted": autoRouted,
+		"fallbacks":  len(failures),
 	}
-	if autoRouteInfo != nil {
-		doneData["reason"] = autoRouteInfo["reason"]
+	if autoRouted {
+		doneData["reason"] = reason
 	}
 	if persist {
 		if err := s.saveConversationTurn(convID, convTitle, newMessages, fullContent.String(), chosenModel.Name); err != nil {
@@ -873,6 +914,21 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		doneData["conversationId"] = convID
 	}
 	sendSSE("done", doneData)
+}
+
+// cooldownFor decides how long a failed model is skipped: longer for rate
+// limits / quota, shorter for other errors.
+func cooldownFor(err error) time.Duration {
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "http 429"), strings.Contains(msg, "rate limit"),
+		strings.Contains(msg, "quota"), strings.Contains(msg, "resource_exhausted"):
+		return 2 * time.Minute
+	case strings.Contains(msg, "http 401"), strings.Contains(msg, "http 403"), strings.Contains(msg, "http 404"):
+		return 10 * time.Minute
+	default:
+		return 30 * time.Second
+	}
 }
 
 // saveConversationTurn stores the new user message(s) and the assistant reply.
@@ -898,6 +954,19 @@ func (s *Server) saveConversationTurn(convID, title string, userMsgs []adapter.C
 		return fmt.Errorf("failed to save reply: %w", err)
 	}
 	return nil
+}
+
+// trimHistory keeps only the last 'limit' messages, dropping a leading
+// assistant message so the context still starts with a user turn.
+func trimHistory(history []adapter.ChatMessage, limit int) []adapter.ChatMessage {
+	if len(history) <= limit {
+		return history
+	}
+	history = history[len(history)-limit:]
+	for len(history) > 0 && history[0].Role != "user" {
+		history = history[1:]
+	}
+	return history
 }
 
 func newChatID() string {

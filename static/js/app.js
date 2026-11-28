@@ -923,7 +923,9 @@ document.addEventListener('DOMContentLoaded', () => {
           if (eventName === 'route') {
             try {
               const routeInfo = JSON.parse(dataStr);
-              routeBannerText.textContent = `Auto-route: ${routeInfo.modelName} (${routeInfo.reason})`;
+              routeBannerText.textContent = routeInfo.fallback
+                ? `Fallback: ${routeInfo.modelName} (previous model failed)`
+                : `Auto-route: ${routeInfo.modelName} (${routeInfo.reason})`;
               routeBanner.hidden = false;
               routeBanner.style.display = 'flex';
               assistantMsg.model = routeInfo.modelName;
