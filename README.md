@@ -96,6 +96,7 @@ curl -N -X POST http://localhost:3000/api/chat \
 
 - `conversationId` (optional, also accepted as `conversation_id`): reuse the same value to continue a conversation. Send **only the new message**; the server loads the history from the database and saves the reply.
 - Without `conversationId`, a request authenticated with an API key automatically starts a new conversation. Its ID is returned in the `conversation` and `done` SSE events and in the `X-Conversation-Id` header.
+- `"store": false`: answer without saving anything (for callers that keep their own history, such as Fleet using ai-web as a model provider).
 - Conversations started from curl also appear in the **History** list in the web UI.
 - `model` (optional): a model ID, or empty / `"auto"` for auto-routing.
 

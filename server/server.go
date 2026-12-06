@@ -717,6 +717,9 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		Temperature    *float64              `json:"temperature"`
 		ConversationID string                `json:"conversationId"`
 		ConversationId string                `json:"conversation_id"`
+		// Store=false: answer without saving a conversation (callers that keep
+		// their own history, e.g. Fleet using ai-web as a model provider).
+		Store *bool `json:"store"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -734,6 +737,9 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 	}
 	authCtx := getAuthCtx(r)
 	persist := convID != "" || (authCtx != nil && authCtx.IsApiKey)
+	if req.Store != nil && !*req.Store {
+		persist = false
+	}
 
 	var newMessages []adapter.ChatMessage
 	convTitle := ""
