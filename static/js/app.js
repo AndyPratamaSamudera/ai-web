@@ -471,9 +471,11 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    const testTools = !!document.querySelector('input[name="caps"][value="tools"]:checked');
+
     btnTestModelForm.disabled = true;
     btnTestModelForm.textContent = 'Testing…';
-    showFormStatus('Pinging provider…', true);
+    showFormStatus(testTools ? 'Pinging provider and testing tool calling…' : 'Pinging provider…', true);
 
     try {
       const res = await fetch('/api/models/test', {
@@ -485,10 +487,13 @@ document.addEventListener('DOMContentLoaded', () => {
           base_url: baseURL,
           api_key: apiKey,
           api_model: apiModel,
+          tools: testTools,
         }),
       });
       const data = await res.json();
-      if (data.ok) {
+      if (data.ok && data.toolCall) {
+        showFormStatus(`Connection successful! Tool call: ${data.toolCall}`, true);
+      } else if (data.ok) {
         showFormStatus(`Connection successful! Response: "${data.sample || 'OK'}"`, true);
       } else {
         showFormStatus(`Connection failed: ${data.error || 'No response'}`, false);

@@ -62,6 +62,10 @@ func (s *Server) Routes() http.Handler {
 
 	mux.HandleFunc("/api/chat", s.withAuth(s.handleChatStream))
 
+	// OpenAI-compatible API with tool calling (Fleet, aider, opencode, ...)
+	mux.HandleFunc("/v1/chat/completions", s.withAuth(s.handleOpenAIChat))
+	mux.HandleFunc("/v1/models", s.withAuth(s.handleOpenAIModels))
+
 	// Dev Live Reload SSE
 	mux.HandleFunc("/api/dev/events", s.handleDevEvents)
 
@@ -303,6 +307,7 @@ func (s *Server) handleModelTest(w http.ResponseWriter, r *http.Request) {
 		BaseURL   string `json:"base_url"`
 		ApiKey    string `json:"api_key"`
 		ApiModel  string `json:"api_model"`
+		Tools     bool   `json:"tools"` // also check that the model can call tools
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "Invalid payload format"})
@@ -347,7 +352,16 @@ func (s *Server) handleModelTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sample": sample})
+	if !req.Tools {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sample": sample})
+		return
+	}
+	call, err := adapter.TestTools(r.Context(), apiFormat, baseURL, apiKey, apiModel)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "sample": sample, "error": "Tool calling failed: " + err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sample": sample, "toolCall": call})
 }
 
 func (s *Server) handleModelItem(w http.ResponseWriter, r *http.Request) {
@@ -557,11 +571,11 @@ func (s *Server) handleChatRouting(w http.ResponseWriter, r *http.Request) {
 		}
 
 		var payload struct {
-			Title    string    `json:"title"`
-			Messages []msgItem `json:"messages"`
-			Role     string    `json:"role"`
-			Text     string    `json:"text"`
-			Model    *string   `json:"model"`
+			Title    string          `json:"title"`
+			Messages []msgItem       `json:"messages"`
+			Role     string          `json:"role"`
+			Text     string          `json:"text"`
+			Model    *string         `json:"model"`
 			Files    json.RawMessage `json:"files"`
 		}
 		_ = json.Unmarshal(bodyBytes, &payload)
@@ -925,6 +939,8 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 	sendSSE("done", doneData)
 }
 
+const rateLimitCooldown = 2 * time.Minute
+
 // cooldownFor decides how long a failed model is skipped: longer for rate
 // limits / quota, shorter for other errors.
 func cooldownFor(err error) time.Duration {
@@ -932,7 +948,7 @@ func cooldownFor(err error) time.Duration {
 	switch {
 	case strings.Contains(msg, "http 429"), strings.Contains(msg, "rate limit"),
 		strings.Contains(msg, "quota"), strings.Contains(msg, "resource_exhausted"):
-		return 2 * time.Minute
+		return rateLimitCooldown
 	case strings.Contains(msg, "http 401"), strings.Contains(msg, "http 403"), strings.Contains(msg, "http 404"):
 		return 10 * time.Minute
 	default:

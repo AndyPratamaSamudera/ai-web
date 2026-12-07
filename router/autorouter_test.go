@@ -1,6 +1,7 @@
 package router
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -48,5 +49,26 @@ func TestRankCandidatesFallbackOrder(t *testing.T) {
 	// Cooldown expires.
 	if InCooldown("a", now.Add(2*time.Minute)) {
 		t.Fatal("cooldown should have expired")
+	}
+}
+
+func TestWithCapabilityAndPreferFirst(t *testing.T) {
+	ms := []db.Model{
+		{ID: "gemini", Capabilities: []string{"text", "tools"}},
+		{ID: "local", Capabilities: []string{"text"}},
+		{ID: "groq", Capabilities: []string{"text", "Tools"}},
+	}
+	join := func(m []db.Model) string { return strings.Join(ids(m), ",") }
+	if got := join(WithCapability(ms, "tools")); got != "gemini,groq" {
+		t.Errorf("WithCapability: %s", got)
+	}
+	if got := join(PreferFirst(ms, "groq")); got != "groq,gemini,local" {
+		t.Errorf("PreferFirst: %s", got)
+	}
+	if got := join(PreferFirst(ms, "missing")); got != "gemini,local,groq" {
+		t.Errorf("PreferFirst missing: %s", got)
+	}
+	if join(ms) != "gemini,local,groq" {
+		t.Error("input must not change")
 	}
 }

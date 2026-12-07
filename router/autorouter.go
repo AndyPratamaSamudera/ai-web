@@ -127,7 +127,8 @@ func loadUsableModels(ctx context.Context, database *db.DB) ([]db.Model, error) 
 	return models, rows.Err()
 }
 
-func hasCapability(m db.Model, capability string) bool {
+// HasCapability reports whether a model lists the capability (case-insensitive).
+func HasCapability(m db.Model, capability string) bool {
 	for _, c := range m.Capabilities {
 		if strings.EqualFold(c, capability) {
 			return true
@@ -136,15 +137,39 @@ func hasCapability(m db.Model, capability string) bool {
 	return false
 }
 
+// WithCapability keeps only the models that have the capability, in order.
+func WithCapability(models []db.Model, capability string) []db.Model {
+	var out []db.Model
+	for _, m := range models {
+		if HasCapability(m, capability) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// PreferFirst moves the model with the given ID to the front, if present.
+func PreferFirst(models []db.Model, id string) []db.Model {
+	for i := range models {
+		if models[i].ID == id {
+			out := make([]db.Model, 0, len(models))
+			out = append(out, models[i])
+			out = append(out, models[:i]...)
+			return append(out, models[i+1:]...)
+		}
+	}
+	return models
+}
+
 // RankCandidates orders models (already sorted by priority) for fallback.
 func RankCandidates(models []db.Model, capability, preferredID string, now time.Time) []db.Model {
 	rank := func(m db.Model) int {
 		switch {
 		case preferredID != "" && m.ID == preferredID:
 			return 0
-		case hasCapability(m, capability):
+		case HasCapability(m, capability):
 			return 1
-		case hasCapability(m, "text"):
+		case HasCapability(m, "text"):
 			return 2
 		default:
 			return 3

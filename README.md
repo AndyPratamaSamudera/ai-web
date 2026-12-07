@@ -102,6 +102,30 @@ curl -N -X POST http://localhost:3000/api/chat \
 
 The URL in the curl example shown in the API Keys menu comes from `PUBLIC_URL` in `.env` (default `http://localhost:$PORT`).
 
+### OpenAI-compatible API with tool calling
+
+For agents and tools that speak the OpenAI API (Fleet, aider, opencode, Continue, ...):
+
+```bash
+curl -s http://localhost:3000/v1/chat/completions \
+  -H "Authorization: Bearer aih_..." \
+  -H "Content-Type: application/json" \
+  -d '{"model":"auto","messages":[{"role":"user","content":"What is the weather in Jakarta?"}],
+       "tools":[{"type":"function","function":{"name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}}]}'
+```
+
+- `GET /v1/models` lists `auto` and every model.
+- A request with `tools` only goes to models that have the **Tools** capability ticked in the
+  Models menu. Tick it only after **Test Connection** (with Tools ticked) shows a tool call.
+- `model: "auto"` routes and falls back: if a model fails or hits its rate limit, the next one
+  answers. When every model is rate limited the reply is HTTP 429 with `Retry-After`.
+- Nothing is saved to History. `stream: true` is supported (the finished reply is sent as SSE chunks).
+- The `X-AiWeb-Model` header names the model that answered.
+- Each provider is called through its own OpenAI-compatible endpoint: OpenAI/Groq as configured,
+  Google at `.../v1beta/openai/chat/completions`, Anthropic at `/v1/chat/completions`, and Local AI
+  at `<server root>/v1/chat/completions` (see below). Gemini's thought signatures
+  (`extra_content` on tool calls) are passed through unchanged; send them back as received.
+
 ---
 
 ## 🏠 Using a Local AI (RAG server)
@@ -113,5 +137,11 @@ In the **Models** menu, add a model with API Format **Local AI**:
   Supported options: `mode` (`hybrid` / `memory` / `general`), `reply_language` (`auto` / `id` / `en`), `agent_id`, `top_k`, `source_id`, `language`.
 - **API Key**: optional (sent as `Authorization: Bearer ...` when set).
 - **Provider Model Name**: ignored; pick the agent with `agent_id` instead.
+
+**Tool calling**: the knowledge-engine also serves `POST /v1/chat/completions` (OpenAI format,
+Ollama behind it, no RAG). To use it, put the engine's `OPENAI_COMPAT_API_KEY` (`lk_...`) in this
+model's **API Key** and tick **Tools**. The engine picks its default tool model
+(`OPENAI_COMPAT_MODEL`, currently `qwen2.5:3b`); add `tool_model=<ollama model>` to the Base URL
+query to choose another.
 
 Replies stream from `POST /api/v1/chat/stream`. The endpoint takes a single message, so recent conversation turns are folded into the prompt as context. The first image attached to the message is sent as `image_base64`.
