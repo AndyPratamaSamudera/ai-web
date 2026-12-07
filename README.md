@@ -141,7 +141,7 @@ In the **Models** menu, add a model with API Format **Local AI**:
 **Tool calling**: the knowledge-engine also serves `POST /v1/chat/completions` (OpenAI format,
 Ollama behind it, no RAG). To use it, put the engine's `OPENAI_COMPAT_API_KEY` (`lk_...`) in this
 model's **API Key** and tick **Tools**. The engine picks its default tool model
-(`OPENAI_COMPAT_MODEL`, currently `qwen2.5:3b`); add `tool_model=<ollama model>` to the Base URL
+(`OPENAI_COMPAT_MODEL`, currently `qwen2.5-coder:7b`); add `tool_model=<ollama model>` to the Base URL
 query to choose another.
 
 Replies stream from `POST /api/v1/chat/stream`. The endpoint takes a single message, so recent conversation turns are folded into the prompt as context. The first image attached to the message is sent as `image_base64`.
