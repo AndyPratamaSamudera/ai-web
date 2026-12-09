@@ -27,10 +27,10 @@ A self-hosted, ultra-lightweight, high-speed AI chat web app written in **Go**. 
 - **Accounts for everyone**:
   - Anyone can create an account with a name, an email address and a password on the sign-in page ("Create one"), and signs in with the email. The email is confirmed with a 6-digit code (sent through email-sender, like Kanban) before the account exists. Turn sign-up off with `ALLOW_REGISTRATION=0`.
   - Sign-ups waiting for their code live only in `user_registrations`; a row moves to `users` when its code is entered. Bots and abandoned sign-ups never reach `users`, are removed a day after their code expires, and `DELETE FROM user_registrations;` is always safe: it never touches a real account.
-  - "Forgot password?" emails a 6-digit code to reset the password (all sessions of the account are signed out). The owner's password too: `AUTH_PASSWORD` is only used to create the owner account the first time.
-  - The owner signs in with `AUTH_USERNAME`, or with `AUTH_EMAIL` once that is set; `AUTH_NAME` is its display name.
+  - "Forgot password?" emails a 6-digit code to reset the password (all sessions of the account are signed out).
+  - The owner signs up like everyone else; the account whose email is `AUTH_EMAIL` is the owner. Set `AUTH_EMAIL` before or after signing up (after: restart once).
   - Each account has its own models, chats and API keys. A new account starts empty and adds its own providers with its own API keys in the Models menu; the owner's models and keys are never used for anyone else.
-  - Only the owner (`AUTH_USERNAME`) may point a model at a local or private address (Ollama, a local AI box). Other accounts are limited to public addresses, checked again on every call, so a Base URL cannot reach the server's own network.
+  - Only the owner (`AUTH_EMAIL`) may point a model at a local or private address (Ollama, a local AI box). Other accounts are limited to public addresses, checked again on every call, so a Base URL cannot reach the server's own network.
   - Sign-in and sign-up are limited to 10 attempts per IP per 10 minutes.
 - **Secure authentication**:
   - `scrypt` password hashing.
@@ -55,10 +55,7 @@ cp .env.example .env
 | `DATABASE_URL`      | PostgreSQL connection string                             | local Postgres           |
 | `PORT`              | HTTP port                                                | `3000`                   |
 | `PUBLIC_URL`        | Public base URL, shown in the curl snippet               | `http://localhost:$PORT` |
-| `AUTH_USERNAME`     | Owner account username                                   | `admin`                  |
-| `AUTH_PASSWORD`     | Owner password, used once to create the owner account    | —                        |
-| `AUTH_EMAIL`        | Owner's email: sign-in and password reset (optional)     | —                        |
-| `AUTH_NAME`         | Owner's display name (optional)                          | —                        |
+| `AUTH_EMAIL`        | The owner's email: the account that signed up with it is the owner | —              |
 | `EMAIL_API_URL`     | email-sender endpoint for sign-up and reset codes        | `https://email-sender.andypratamasamudera.com/send-email` |
 | `EMAIL_SENDER`, `EMAIL_SENDER_PASSWORD` | The address codes are sent from and its password; without them sign-up and password reset are off | — |
 | `OTP_EXPIRY_MINUTES`| How long an emailed code is valid (5–60)                 | `15`                     |
@@ -66,7 +63,7 @@ cp .env.example .env
 | `SESSION_TTL_HOURS` | Session lifetime in hours                                | `168`                    |
 | `COOKIE_SECURE`     | Set to `1` when served over HTTPS                        | `0`                      |
 
-Upgrading from a single-user version: on the first start, every existing model, chat and API key is moved to the owner account (`AUTH_USERNAME`), so nothing changes for the owner or for callers that already use its API keys (Fleet included).
+Upgrading from a single-user version: `AUTH_USERNAME`, `AUTH_PASSWORD` and `AUTH_NAME` are no longer used; remove them. Existing models, chats and API keys stay with the old user until the owner signs up with `AUTH_EMAIL`; then they move to the owner's account and the old user is deleted. Its API keys keep working the whole time (Fleet included).
 
 `.env` is read from the current directory or its parent. Real environment variables take precedence over `.env`.
 

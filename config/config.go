@@ -11,8 +11,6 @@ import (
 type Config struct {
 	DatabaseURL     string
 	Port            string
-	AuthUsername    string
-	AuthPassword    string
 	SessionTTLHours int
 	CookieSecure    bool
 	DevMode         bool
@@ -26,11 +24,9 @@ type Config struct {
 	// (ALLOW_REGISTRATION, default on). Each account has its own models, chats
 	// and API keys; nobody else's models or keys are ever used for it.
 	AllowRegistration bool
-	// AuthEmail (AUTH_EMAIL, optional) lets the owner sign in with an email
-	// address too; the AUTH_USERNAME keeps working.
+	// AuthEmail (AUTH_EMAIL) names the owner: the account that signed up
+	// with this email. There is no owner until that account exists.
 	AuthEmail string
-	// AuthName (AUTH_NAME, optional) is the owner's display name.
-	AuthName string
 
 	// Email codes for sign-up and password reset go through email-sender
 	// (the same service as Kanban). Without them, sign-up and
@@ -47,8 +43,6 @@ func Load() *Config {
 	cfg := &Config{
 		DatabaseURL:       getEnv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/ai"),
 		Port:              getEnv("PORT", "3000"),
-		AuthUsername:      strings.ToLower(strings.TrimSpace(getEnv("AUTH_USERNAME", "admin"))),
-		AuthPassword:      getEnv("AUTH_PASSWORD", ""),
 		SessionTTLHours:   168,
 		CookieSecure:      getEnv("COOKIE_SECURE", "0") == "1",
 		DevMode:           getEnv("DEV", "1") == "1" || getEnv("DEV_MODE", "true") == "true",
@@ -63,7 +57,6 @@ func Load() *Config {
 	}
 
 	cfg.AuthEmail = strings.ToLower(strings.TrimSpace(os.Getenv("AUTH_EMAIL")))
-	cfg.AuthName = strings.Join(strings.Fields(os.Getenv("AUTH_NAME")), " ")
 
 	cfg.EmailAPIURL = strings.TrimSpace(getEnv("EMAIL_API_URL", "https://email-sender.andypratamasamudera.com/send-email"))
 	cfg.EmailSender = strings.TrimSpace(os.Getenv("EMAIL_SENDER"))

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"ai-web/adapter"
@@ -33,6 +34,7 @@ type Server struct {
 	reloadMu      sync.Mutex
 	authLimit     *limiter
 	mail          *mailer.Mailer
+	ownerID       atomic.Value // string: the account whose email is AUTH_EMAIL; "" until it signs up
 }
 
 func New(cfg *config.Config, database *db.DB, staticFS fs.FS) *Server {
@@ -125,7 +127,35 @@ func getAuthCtx(r *http.Request) *auth.AuthContext {
 // userOf is the account the request acts for (signed in, or by API key).
 func userOf(r *http.Request) string { return getAuthCtx(r).UserID }
 
-func (s *Server) isOwner(r *http.Request) bool { return userOf(r) == s.cfg.AuthUsername }
+// owner is the owner account's ID, "" while there is none.
+func (s *Server) owner() string {
+	id, _ := s.ownerID.Load().(string)
+	return id
+}
+
+func (s *Server) isOwner(r *http.Request) bool {
+	id := s.owner()
+	return id != "" && userOf(r) == id
+}
+
+// ClaimOwner makes the account whose email is AUTH_EMAIL the owner, and moves
+// the single-user data from before accounts to it. ok is false while that
+// account does not exist; it is called again when it signs up.
+func (s *Server) ClaimOwner(ctx context.Context) (ok bool, err error) {
+	if s.cfg.AuthEmail == "" {
+		return false, nil
+	}
+	u, err := s.database.GetUserByLogin(ctx, s.cfg.AuthEmail)
+	if err != nil || u == nil {
+		return false, err
+	}
+	s.ownerID.Store(u.ID)
+	adopted, err := s.database.AdoptLegacyAccounts(ctx, u.ID)
+	for _, old := range adopted {
+		log.Printf("auth: moved the models, chats and API keys of %q to the owner", old)
+	}
+	return true, err
+}
 
 // providerCtx is the context to call AI providers with: other accounts may
 // only reach public addresses, so their Base URL cannot reach this server's
@@ -183,8 +213,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if login == "" {
 		login = auth.NormalizeLogin(req.Username) // older clients
 	}
-	if !strings.Contains(login, "@") && login != s.cfg.AuthUsername {
-		login = "" // only the owner signs in with a username
+	if !strings.Contains(login, "@") {
+		login = "" // every account signs in with its email
 	}
 	u, err := s.database.GetUserByLogin(r.Context(), login)
 	if err != nil || u == nil || !auth.VerifyPassword(req.Password, u.PasswordHash) {
@@ -240,7 +270,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"user":      authCtx.UserID,
 		"display":   display,
 		"email":     email,
-		"owner":     authCtx.UserID == s.cfg.AuthUsername,
+		"owner":     s.owner() != "" && authCtx.UserID == s.owner(),
 		"apiKey":    authCtx.ApiKeyName,
 		"publicUrl": s.cfg.PublicURL,
 	})

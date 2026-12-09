@@ -12,7 +12,8 @@ import (
 )
 
 func TestCheckBaseURL(t *testing.T) {
-	s := &Server{cfg: &config.Config{AuthUsername: "admin"}}
+	s := &Server{cfg: &config.Config{}}
+	s.ownerID.Store("admin")
 	owner := withUser(httptest.NewRequest("GET", "/", nil), "admin")
 	other := withUser(httptest.NewRequest("GET", "/", nil), "budi")
 

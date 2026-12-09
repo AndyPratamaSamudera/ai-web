@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -117,30 +116,6 @@ func VerifyPassword(plain, stored string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare(expected, actual) == 1
-}
-
-// EnsureOwner creates the owner account from AUTH_USERNAME / AUTH_PASSWORD
-// when it does not exist yet. An existing owner keeps its password: it is
-// changed with "Forgot password", so a restart never undoes a reset.
-func EnsureOwner(ctx context.Context, database *db.DB, username, password string) error {
-	u, err := database.GetUser(ctx, username)
-	if err != nil {
-		return fmt.Errorf("failed to check user: %w", err)
-	}
-	if u != nil {
-		return nil
-	}
-	if password == "" {
-		return errors.New("AUTH_PASSWORD is not set in .env (needed once, to create the owner account)")
-	}
-	hash, err := HashPassword(password)
-	if err != nil {
-		return err
-	}
-	if err := database.UpsertUser(ctx, username, hash); err != nil {
-		return fmt.Errorf("failed to create owner user: %w", err)
-	}
-	return nil
 }
 
 func CreateSession(ctx context.Context, database *db.DB, userID string, ttlHours int) (string, time.Time, error) {

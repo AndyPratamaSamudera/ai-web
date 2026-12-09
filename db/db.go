@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -254,16 +255,30 @@ func (d *DB) InitSchema(ctx context.Context) error {
 }
 
 // MigrateToAccounts gives every model, chat, message and API key made before
-// accounts existed (when ai-web had a single user) to the owner, and makes
+// accounts existed (when ai-web had a single user) to that user, and makes
 // model and chat IDs unique per account instead of across the whole server.
 // It runs on every start and does nothing once the tables have a user_id.
-func (d *DB) MigrateToAccounts(ctx context.Context, owner string) error {
+func (d *DB) MigrateToAccounts(ctx context.Context) error {
 	var pending bool
 	err := d.Pool.QueryRow(ctx, `
     SELECT NOT EXISTS (
       SELECT 1 FROM information_schema.columns
        WHERE table_schema = current_schema() AND table_name = 'chats' AND column_name = 'user_id')`).Scan(&pending)
 	if err != nil || !pending {
+		return err
+	}
+
+	// The data belongs to the one user of the single-user version (made from
+	// AUTH_USERNAME). It has no email; once the owner signs up with
+	// AUTH_EMAIL, AdoptLegacyAccounts moves everything to that account.
+	var owner string
+	err = d.Pool.QueryRow(ctx, "SELECT id FROM users ORDER BY created_at LIMIT 1").Scan(&owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		owner = "legacy-owner" // data without any user: keep it for the owner to adopt
+		if _, err := d.Pool.Exec(ctx, "INSERT INTO users (id, password_hash) VALUES ($1, '')", owner); err != nil {
+			return err
+		}
+	} else if err != nil {
 		return err
 	}
 
@@ -614,21 +629,6 @@ func (d *DB) getUser(ctx context.Context, column, value string) (*User, error) {
 		return nil, err
 	}
 	return &u, nil
-}
-
-func (d *DB) UpsertUser(ctx context.Context, username, passwordHash string) error {
-	query := `
-    INSERT INTO users (id, password_hash, created_at)
-    VALUES ($1, $2, now())
-    ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash
-	`
-	_, err := d.Pool.Exec(ctx, query, username, passwordHash)
-	return err
-}
-
-func (d *DB) DeleteUserSessions(ctx context.Context, username string) error {
-	_, err := d.Pool.Exec(ctx, "DELETE FROM sessions WHERE user_id = $1", username)
-	return err
 }
 
 func (d *DB) CreateSession(ctx context.Context, token, userID string, expiresAt time.Time) error {

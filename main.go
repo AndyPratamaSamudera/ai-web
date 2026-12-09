@@ -12,7 +12,6 @@ import (
 	"syscall"
 	"time"
 
-	"ai-web/auth"
 	"ai-web/config"
 	"ai-web/db"
 	"ai-web/server"
@@ -34,24 +33,11 @@ func main() {
 	}
 	defer database.Close()
 
-	if err := auth.EnsureOwner(context.Background(), database, cfg.AuthUsername, cfg.AuthPassword); err != nil {
-		log.Fatalf("[fatal] Owner authentication error: %v", err)
-	}
-
-	if err := database.MigrateToAccounts(context.Background(), cfg.AuthUsername); err != nil {
+	if err := database.MigrateToAccounts(context.Background()); err != nil {
 		log.Fatalf("[fatal] Moving existing data to the owner account failed: %v", err)
 	}
 	if err := database.CreateIndexes(context.Background()); err != nil {
 		log.Fatalf("[fatal] Creating indexes failed: %v", err)
-	}
-
-	ownerEmail := cfg.AuthEmail
-	if ownerEmail != "" && !auth.ValidEmail(ownerEmail) {
-		log.Printf("[auth] AUTH_EMAIL %q is not a valid email address; ignored", ownerEmail)
-		ownerEmail = ""
-	}
-	if err := database.SetOwnerProfile(context.Background(), cfg.AuthUsername, cfg.AuthName, ownerEmail); err != nil {
-		log.Printf("[auth] Could not set the owner's name or email (is another account using that email?): %v", err)
 	}
 
 	_ = database.PruneSessions(context.Background())
@@ -62,9 +48,19 @@ func main() {
 	case cfg.AllowRegistration:
 		signup = "closed until EMAIL_* is set in .env"
 	}
-	fmt.Printf("[auth] Owner user '%s' ready (sign-up %s)\n", cfg.AuthUsername, signup)
+	fmt.Printf("[auth] Sign-up %s\n", signup)
 
 	srv := server.New(cfg, database, staticFS)
+	switch ok, err := srv.ClaimOwner(context.Background()); {
+	case cfg.AuthEmail == "":
+		fmt.Println("[auth] No owner: set AUTH_EMAIL in .env to the email of your account")
+	case err != nil:
+		log.Printf("[auth] Owner %s: %v", cfg.AuthEmail, err)
+	case ok:
+		fmt.Printf("[auth] Owner %s ready\n", cfg.AuthEmail)
+	default:
+		fmt.Printf("[auth] Owner %s has not signed up yet: create the account on the sign-in page\n", cfg.AuthEmail)
+	}
 
 	httpServer := &http.Server{
 		Addr:         ":" + cfg.Port,

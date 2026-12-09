@@ -227,6 +227,11 @@ func (s *Server) handleRegisterVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("auth: new account %s", id)
+	if reg.Email == s.cfg.AuthEmail {
+		if _, err := s.ClaimOwner(ctx); err != nil {
+			log.Printf("auth: owner %s: %v", reg.Email, err)
+		}
+	}
 	if err := s.signIn(w, r, id); err != nil {
 		fail(w, http.StatusInternalServerError, "Your account is ready, but signing in failed. Sign in with your email.")
 		return
