@@ -30,15 +30,33 @@
       </div>
 
       <div class="sidebar-footer">
-        <div class="status-info">
-          <span id="statusModelsText">Loading…</span>
-          <span class="status-sep">/</span>
-          <span id="statusDbText">PostgreSQL</span>
+        <!-- Profile Menu (opens upward) -->
+        <div class="profile-menu" id="profileMenu" hidden>
+          <div class="profile-menu-header">
+            <div class="profile-menu-name" id="profileMenuName"></div>
+            <div class="profile-menu-email" id="profileMenuEmail"></div>
+          </div>
+          <div class="profile-menu-status">
+            <span class="status-dot" id="statusDot"></span>
+            <span id="statusDbText">Connecting…</span>
+            <span class="status-sep">·</span>
+            <span id="statusModelsText">Loading…</span>
+          </div>
+          <div class="profile-menu-sep"></div>
+          <button type="button" class="profile-menu-item" id="profileModelsBtn">Models</button>
+          <button type="button" class="profile-menu-item" id="profileApiKeysBtn">API Keys</button>
+          <div class="profile-menu-sep"></div>
+          <button type="button" class="profile-menu-item danger" id="logoutBtn">Logout</button>
         </div>
-        <div class="account-info">
-          <span class="account-name" id="accountName"></span>
-          <button class="btn-logout" id="logoutBtn">Logout</button>
-        </div>
+
+        <button type="button" class="profile-btn" id="profileBtn" aria-haspopup="true" aria-expanded="false">
+          <span class="profile-avatar" id="profileAvatar">?</span>
+          <span class="profile-text">
+            <span class="account-name" id="accountName"></span>
+            <span class="account-email" id="accountEmail"></span>
+          </span>
+          <span class="profile-arrow">▴</span>
+        </button>
       </div>
     </aside>
 

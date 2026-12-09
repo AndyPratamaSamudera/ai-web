@@ -23,6 +23,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const logoutBtn = document.getElementById('logoutBtn');
   const statusModelsText = document.getElementById('statusModelsText');
   const statusDbText = document.getElementById('statusDbText');
+  const statusDot = document.getElementById('statusDot');
+  const profileBtn = document.getElementById('profileBtn');
+  const profileMenu = document.getElementById('profileMenu');
+  const profileModelsBtn = document.getElementById('profileModelsBtn');
+  const profileApiKeysBtn = document.getElementById('profileApiKeysBtn');
 
   const modelChip = document.getElementById('modelChip');
   const modelChipName = document.getElementById('modelChipName');
@@ -95,6 +100,12 @@ document.addEventListener('DOMContentLoaded', () => {
       modelDropdown.hidden = true;
       modelDropdown.style.display = 'none';
     }
+    closeProfileMenu();
+  }
+
+  function closeProfileMenu() {
+    if (profileMenu) profileMenu.hidden = true;
+    if (profileBtn) profileBtn.setAttribute('aria-expanded', 'false');
   }
 
   function openModal(modal) {
@@ -124,6 +135,32 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     logoutBtn.addEventListener('click', handleLogout);
+
+    // Profile Menu
+    profileBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasOpen = !profileMenu.hidden;
+      closeAllModals();
+      if (!wasOpen) {
+        profileMenu.hidden = false;
+        profileBtn.setAttribute('aria-expanded', 'true');
+      }
+    });
+    document.addEventListener('click', (e) => {
+      if (!profileBtn.contains(e.target) && !profileMenu.contains(e.target)) closeProfileMenu();
+    });
+    profileModelsBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openModal(modelsModal);
+      switchModelTab('list');
+      closeSidebar();
+    });
+    profileApiKeysBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openModal(apiKeysModal);
+      loadApiKeys();
+      closeSidebar();
+    });
 
     // Model Selector Dropdown
     modelChip.addEventListener('click', (e) => {
@@ -193,7 +230,7 @@ document.addEventListener('DOMContentLoaded', () => {
       .then((res) => (res.ok ? res.json() : null))
       .then((me) => {
         if (me && me.publicUrl) renderCurlSnippet(me.publicUrl);
-        if (me && me.user) document.getElementById('accountName').textContent = me.display || me.user;
+        if (me && me.user) renderProfile(me);
       })
       .catch(() => {});
 
@@ -270,18 +307,27 @@ document.addEventListener('DOMContentLoaded', () => {
     sendBtn.disabled = !hasText && !hasFiles && !isStreaming;
   }
 
+  function renderProfile(me) {
+    const name = me.display || me.user;
+    const email = me.email && me.email !== name ? me.email : '';
+    document.getElementById('accountName').textContent = name;
+    document.getElementById('accountEmail').textContent = email;
+    document.getElementById('profileMenuName').textContent = name;
+    document.getElementById('profileMenuEmail').textContent = email;
+    document.getElementById('profileAvatar').textContent = (name.trim()[0] || '?');
+    profileBtn.title = email ? `${name} (${email})` : name;
+  }
+
   // --- Health & Connection Check ---
   async function checkHealth() {
     try {
       const res = await fetch('/api/health');
       const data = await res.json();
-      if (data.ok) {
-        statusDbText.textContent = 'Online';
-      } else {
-        statusDbText.textContent = 'Offline';
-      }
+      statusDbText.textContent = data.ok ? 'Online' : 'Offline';
+      statusDot.className = `status-dot ${data.ok ? 'online' : 'offline'}`;
     } catch {
-      statusDbText.textContent = 'Local';
+      statusDbText.textContent = 'Offline';
+      statusDot.className = 'status-dot offline';
     }
   }
 
@@ -302,7 +348,7 @@ document.addEventListener('DOMContentLoaded', () => {
         models = await res.json();
         renderModelSelector();
         renderModelCards();
-        statusModelsText.textContent = `${models.length} model`;
+        statusModelsText.textContent = `${models.length} model${models.length === 1 ? '' : 's'}`;
       }
     } catch (e) {
       console.error('Error loading models:', e);
