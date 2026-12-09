@@ -223,6 +223,33 @@ body {
   text-decoration-color: var(--text-main);
 }
 
+.login-header .login-subtitle {
+  margin-bottom: 0;
+}
+
+.form-info {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.form-info b {
+  color: var(--text-main);
+  font-weight: 450;
+}
+
+.link-btn.center {
+  align-self: center;
+}
+
+.login-footer p + p {
+  margin-top: 6px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
 .login-note {
   margin-top: 12px;
   font-size: 10.5px;

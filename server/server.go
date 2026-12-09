@@ -21,6 +21,7 @@ import (
 	"ai-web/auth"
 	"ai-web/config"
 	"ai-web/db"
+	"ai-web/mailer"
 	"ai-web/router"
 )
 
@@ -31,6 +32,7 @@ type Server struct {
 	reloadClients map[chan struct{}]bool
 	reloadMu      sync.Mutex
 	authLimit     *limiter
+	mail          *mailer.Mailer
 }
 
 func New(cfg *config.Config, database *db.DB, staticFS fs.FS) *Server {
@@ -40,8 +42,14 @@ func New(cfg *config.Config, database *db.DB, staticFS fs.FS) *Server {
 		staticFS:      staticFS,
 		reloadClients: make(map[chan struct{}]bool),
 		authLimit:     newLimiter(10, 10*time.Minute),
+		mail: &mailer.Mailer{
+			URL: cfg.EmailAPIURL, AccessCode: cfg.EmailAccessCode,
+			Sender: cfg.EmailSender, SenderPassword: cfg.EmailSenderPassword,
+			HTTP: &http.Client{Timeout: 25 * time.Second},
+		},
 	}
 	s.startDevWatcher()
+	go s.pruneAuthRequests()
 	return s
 }
 
@@ -51,6 +59,10 @@ func (s *Server) Routes() http.Handler {
 	// API routes
 	mux.HandleFunc("/api/login", s.handleLogin)
 	mux.HandleFunc("/api/register", s.handleRegister)
+	mux.HandleFunc("/api/register/resend", s.handleRegisterResend)
+	mux.HandleFunc("/api/register/verify", s.handleRegisterVerify)
+	mux.HandleFunc("/api/password/forgot", s.handlePasswordForgot)
+	mux.HandleFunc("/api/password/reset", s.handlePasswordReset)
 	mux.HandleFunc("/api/auth-config", s.handleAuthConfig)
 	mux.HandleFunc("/api/logout", s.handleLogout)
 	mux.HandleFunc("/api/me", s.withAuth(s.handleMe))
@@ -190,65 +202,13 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "user": u.ID})
 }
 
-// handleAuthConfig tells the sign-in page whether it may offer sign-up.
+// handleAuthConfig tells the sign-in page whether it may offer sign-up and
+// "Forgot password": both need email to be set up.
 func (s *Server) handleAuthConfig(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"registration": s.cfg.AllowRegistration})
-}
-
-// handleRegister creates an account and signs it in. A new account starts
-// empty: it adds its own models (with its own API keys) in the Models menu.
-func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
-		return
-	}
-	if !s.cfg.AllowRegistration {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Sign-up is closed on this server"})
-		return
-	}
-	if !s.authLimit.allow(clientIP(r)) {
-		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "Too many attempts. Try again in a few minutes."})
-		return
-	}
-
-	var req struct {
-		Email    string `json:"email"`
-		Password string `json:"password"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid data format"})
-		return
-	}
-	email := auth.NormalizeLogin(req.Email)
-	if msg := auth.CheckNewAccount(email, req.Password); msg != "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
-		return
-	}
-
-	hash, err := auth.HashPassword(req.Password)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to create account"})
-		return
-	}
-	id := auth.NewUserID()
-	created, err := s.database.CreateUser(r.Context(), id, email, hash)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to create account"})
-		return
-	}
-	if !created {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "An account with this email already exists. Sign in instead."})
-		return
-	}
-	log.Printf("auth: new account %s", id)
-
-	token, _, err := auth.CreateSession(r.Context(), s.database, id, s.cfg.SessionTTLHours)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Account created, but signing in failed. Sign in again."})
-		return
-	}
-	auth.SetSessionCookie(w, token, s.cfg.SessionTTLHours*3600, s.cfg.CookieSecure)
-	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "user": id})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"registration":  s.cfg.AllowRegistration && s.mail.Configured(),
+		"passwordReset": s.mail.Configured(),
+	})
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -267,13 +227,19 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	authCtx := getAuthCtx(r)
-	display := authCtx.UserID // shown in the sidebar: the email when there is one
-	if u, err := s.database.GetUser(r.Context(), authCtx.UserID); err == nil && u != nil && u.Email != nil {
-		display = *u.Email
+	display, email := authCtx.UserID, "" // shown in the sidebar: the name, else the email
+	if u, err := s.database.GetUser(r.Context(), authCtx.UserID); err == nil && u != nil {
+		if u.Email != nil {
+			display, email = *u.Email, *u.Email
+		}
+		if u.Name != nil && *u.Name != "" {
+			display = *u.Name
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user":      authCtx.UserID,
 		"display":   display,
+		"email":     email,
 		"owner":     authCtx.UserID == s.cfg.AuthUsername,
 		"apiKey":    authCtx.ApiKeyName,
 		"publicUrl": s.cfg.PublicURL,

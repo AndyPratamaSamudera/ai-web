@@ -64,6 +64,7 @@ type ChatDetail struct {
 type User struct {
 	ID           string    `json:"id"`
 	Email        *string   `json:"email,omitempty"` // lowercase; the owner may have none
+	Name         *string   `json:"name,omitempty"`  // display name
 	PasswordHash string    `json:"password_hash"`
 	CreatedAt    time.Time `json:"created_at"`
 }
@@ -123,6 +124,8 @@ func (d *DB) InitSchema(ctx context.Context) error {
     CREATE TABLE IF NOT EXISTS users (
       id            VARCHAR(64) PRIMARY KEY,
       email         VARCHAR(254),
+      name          VARCHAR(60),
+      email_verified_at TIMESTAMPTZ,
       password_hash TEXT         NOT NULL,
       created_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
     );
@@ -185,6 +188,32 @@ func (d *DB) InitSchema(ctx context.Context) error {
       expires_at  TIMESTAMPTZ  NOT NULL
     );
 
+    -- Sign-ups waiting for their email code. Nobody here is a user yet: a row
+    -- moves to users when its code is entered, and is deleted then. Deleting
+    -- rows here (all of them, if bots fill it) never touches a real account.
+    CREATE TABLE IF NOT EXISTS user_registrations (
+      id             BIGSERIAL PRIMARY KEY,
+      email          VARCHAR(254) NOT NULL UNIQUE,
+      name           VARCHAR(60)  NOT NULL,
+      password_hash  TEXT         NOT NULL,
+      otp_hash       TEXT         NOT NULL,
+      otp_expires_at TIMESTAMPTZ  NOT NULL,
+      otp_attempts   INT          NOT NULL DEFAULT 0,
+      ip_address     VARCHAR(64),
+      created_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
+      sent_at        TIMESTAMPTZ  NOT NULL DEFAULT now()
+    );
+
+    -- Password reset codes; one open request per account.
+    CREATE TABLE IF NOT EXISTS password_resets (
+      user_id        VARCHAR(64)  PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      otp_hash       TEXT         NOT NULL,
+      otp_expires_at TIMESTAMPTZ  NOT NULL,
+      otp_attempts   INT          NOT NULL DEFAULT 0,
+      ip_address     VARCHAR(64),
+      sent_at        TIMESTAMPTZ  NOT NULL DEFAULT now()
+    );
+
     CREATE TABLE IF NOT EXISTS api_keys (
       id           VARCHAR(64) PRIMARY KEY,
       user_id      VARCHAR(64)  NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -202,6 +231,8 @@ func (d *DB) InitSchema(ctx context.Context) error {
 	// Migrate models columns from older schema versions
 	migrations := []string{
 		"ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(254)",
+		"ALTER TABLE users ADD COLUMN IF NOT EXISTS name VARCHAR(60)",
+		"ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at TIMESTAMPTZ",
 		"ALTER TABLE models ADD COLUMN IF NOT EXISTS api_endpoint VARCHAR(255)",
 		"ALTER TABLE models ADD COLUMN IF NOT EXISTS api_key_env VARCHAR(80)",
 		"ALTER TABLE models ADD COLUMN IF NOT EXISTS api_model VARCHAR(160)",
@@ -574,8 +605,8 @@ func (d *DB) GetUserByLogin(ctx context.Context, login string) (*User, error) {
 
 func (d *DB) getUser(ctx context.Context, column, value string) (*User, error) {
 	var u User
-	err := d.Pool.QueryRow(ctx, "SELECT id, email, password_hash, created_at FROM users WHERE "+column+" = $1", value).
-		Scan(&u.ID, &u.Email, &u.PasswordHash, &u.CreatedAt)
+	err := d.Pool.QueryRow(ctx, "SELECT id, email, name, password_hash, created_at FROM users WHERE "+column+" = $1", value).
+		Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.CreatedAt)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, nil
@@ -592,24 +623,6 @@ func (d *DB) UpsertUser(ctx context.Context, username, passwordHash string) erro
     ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash
 	`
 	_, err := d.Pool.Exec(ctx, query, username, passwordHash)
-	return err
-}
-
-// CreateUser adds a new account; created is false when the email (or ID) is
-// already taken.
-func (d *DB) CreateUser(ctx context.Context, id, email, passwordHash string) (created bool, err error) {
-	ct, err := d.Pool.Exec(ctx,
-		`INSERT INTO users (id, email, password_hash, created_at) VALUES ($1, $2, $3, now()) ON CONFLICT DO NOTHING`,
-		id, email, passwordHash)
-	if err != nil {
-		return false, err
-	}
-	return ct.RowsAffected() == 1, nil
-}
-
-// SetUserEmail gives an account (the owner, from AUTH_EMAIL) its email address.
-func (d *DB) SetUserEmail(ctx context.Context, id, email string) error {
-	_, err := d.Pool.Exec(ctx, "UPDATE users SET email = $2 WHERE id = $1 AND email IS DISTINCT FROM $2", id, email)
 	return err
 }
 

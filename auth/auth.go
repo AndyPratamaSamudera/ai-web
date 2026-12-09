@@ -8,10 +8,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math/big"
 	"net/http"
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"ai-web/db"
 	"golang.org/x/crypto/scrypt"
@@ -36,12 +38,12 @@ func ValidEmail(email string) bool {
 	return len(email) <= 254 && emailRe.MatchString(email) && !strings.Contains(email, "..")
 }
 
-// CheckNewAccount says what is wrong with an email and password chosen at
-// sign-up, or "" when both are fine. The email must be normalized.
-func CheckNewAccount(email, password string) string {
+// CleanName trims a display name and collapses its inner spaces.
+func CleanName(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// CheckPassword says what is wrong with a new password, or "".
+func CheckPassword(password, email string) string {
 	switch {
-	case !ValidEmail(email):
-		return "Enter a valid email address"
 	case len(password) < 8:
 		return "Password: at least 8 characters"
 	case len(password) > 200:
@@ -50,6 +52,28 @@ func CheckNewAccount(email, password string) string {
 		return "Password must not be the same as the email address"
 	}
 	return ""
+}
+
+// CheckNewAccount says what is wrong with a name, email and password chosen
+// at sign-up, or "" when all are fine. Name and email must be cleaned.
+func CheckNewAccount(name, email, password string) string {
+	switch n := utf8.RuneCountInString(name); {
+	case n < 2 || n > 60:
+		return "Name: 2 to 60 characters"
+	case !ValidEmail(email):
+		return "Enter a valid email address"
+	}
+	return CheckPassword(password, email)
+}
+
+// NewOTP is a random 6-digit code for email verification or password reset.
+// It is stored hashed like a password (HashPassword / VerifyPassword).
+func NewOTP() string {
+	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	if err != nil {
+		panic(err)
+	}
+	return fmt.Sprintf("%06d", n.Int64())
 }
 
 // NewUserID is the internal ID of an account made at sign-up. It never
@@ -95,39 +119,27 @@ func VerifyPassword(plain, stored string) bool {
 	return subtle.ConstantTimeCompare(expected, actual) == 1
 }
 
+// EnsureOwner creates the owner account from AUTH_USERNAME / AUTH_PASSWORD
+// when it does not exist yet. An existing owner keeps its password: it is
+// changed with "Forgot password", so a restart never undoes a reset.
 func EnsureOwner(ctx context.Context, database *db.DB, username, password string) error {
-	if password == "" {
-		return errors.New("AUTH_PASSWORD is not set in .env")
-	}
-
 	u, err := database.GetUser(ctx, username)
 	if err != nil {
 		return fmt.Errorf("failed to check user: %w", err)
 	}
-
-	if u == nil {
-		hash, err := HashPassword(password)
-		if err != nil {
-			return err
-		}
-		if err := database.UpsertUser(ctx, username, hash); err != nil {
-			return fmt.Errorf("failed to create owner user: %w", err)
-		}
+	if u != nil {
 		return nil
 	}
-
-	// Update the hash if the password in .env has changed
-	if !VerifyPassword(password, u.PasswordHash) {
-		hash, err := HashPassword(password)
-		if err != nil {
-			return err
-		}
-		if err := database.UpsertUser(ctx, username, hash); err != nil {
-			return fmt.Errorf("failed to update password: %w", err)
-		}
-		_ = database.DeleteUserSessions(ctx, username)
+	if password == "" {
+		return errors.New("AUTH_PASSWORD is not set in .env (needed once, to create the owner account)")
 	}
-
+	hash, err := HashPassword(password)
+	if err != nil {
+		return err
+	}
+	if err := database.UpsertUser(ctx, username, hash); err != nil {
+		return fmt.Errorf("failed to create owner user: %w", err)
+	}
 	return nil
 }
 

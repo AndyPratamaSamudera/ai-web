@@ -8,7 +8,7 @@ import (
 func TestCheckNewAccount(t *testing.T) {
 	ok := [][2]string{{"andy@example.com", "correct horse"}, {"a.b+tag@mail.co.id", "12345678"}}
 	for _, c := range ok {
-		if msg := CheckNewAccount(c[0], c[1]); msg != "" {
+		if msg := CheckNewAccount("Andy Pratama Samudera", c[0], c[1]); msg != "" {
 			t.Errorf("%q/%q refused: %s", c[0], c[1], msg)
 		}
 	}
@@ -23,8 +23,19 @@ func TestCheckNewAccount(t *testing.T) {
 		{"andy@example.com", "ANDY@example.com"}, // password is the email
 	}
 	for _, c := range bad {
-		if CheckNewAccount(c[0], c[1]) == "" {
+		if CheckNewAccount("Andy", c[0], c[1]) == "" {
 			t.Errorf("%q/%q accepted", c[0], c[1])
+		}
+	}
+	if CheckNewAccount("A", "andy@example.com", "12345678") == "" || CheckNewAccount(strings.Repeat("x", 61), "andy@example.com", "12345678") == "" {
+		t.Error("bad name accepted")
+	}
+	if CleanName("  Andy   Pratama ") != "Andy Pratama" {
+		t.Error("CleanName")
+	}
+	for i := 0; i < 50; i++ {
+		if c := NewOTP(); len(c) != 6 || strings.Trim(c, "0123456789") != "" {
+			t.Fatalf("NewOTP = %q", c)
 		}
 	}
 	if NormalizeLogin("  Andy@Example.COM ") != "andy@example.com" {

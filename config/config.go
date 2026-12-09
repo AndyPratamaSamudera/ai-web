@@ -29,6 +29,17 @@ type Config struct {
 	// AuthEmail (AUTH_EMAIL, optional) lets the owner sign in with an email
 	// address too; the AUTH_USERNAME keeps working.
 	AuthEmail string
+	// AuthName (AUTH_NAME, optional) is the owner's display name.
+	AuthName string
+
+	// Email codes for sign-up and password reset go through email-sender
+	// (the same service and settings as Kanban). Without them, sign-up and
+	// "Forgot password" are off.
+	EmailAPIURL         string
+	EmailAccessCode     string
+	EmailSender         string
+	EmailSenderPassword string
+	OTPExpiryMinutes    int
 }
 
 func Load() *Config {
@@ -53,6 +64,16 @@ func Load() *Config {
 	}
 
 	cfg.AuthEmail = strings.ToLower(strings.TrimSpace(os.Getenv("AUTH_EMAIL")))
+	cfg.AuthName = strings.Join(strings.Fields(os.Getenv("AUTH_NAME")), " ")
+
+	cfg.EmailAPIURL = strings.TrimSpace(getEnv("EMAIL_API_URL", "https://email-sender.andypratamasamudera.com/send-email"))
+	cfg.EmailAccessCode = strings.TrimSpace(os.Getenv("EMAIL_ACCESS_CODE"))
+	cfg.EmailSender = strings.TrimSpace(os.Getenv("EMAIL_SENDER"))
+	cfg.EmailSenderPassword = strings.ReplaceAll(os.Getenv("EMAIL_SENDER_PASSWORD"), " ", "") // app passwords are shown with spaces
+	cfg.OTPExpiryMinutes = 15
+	if v, err := strconv.Atoi(os.Getenv("OTP_EXPIRY_MINUTES")); err == nil && v >= 5 && v <= 60 {
+		cfg.OTPExpiryMinutes = v
+	}
 
 	cfg.PublicURL = strings.TrimRight(strings.TrimSpace(getEnv("PUBLIC_URL", "http://localhost:"+cfg.Port)), "/")
 
