@@ -43,7 +43,7 @@ func New(cfg *config.Config, database *db.DB, staticFS fs.FS) *Server {
 		reloadClients: make(map[chan struct{}]bool),
 		authLimit:     newLimiter(10, 10*time.Minute),
 		mail: &mailer.Mailer{
-			URL: cfg.EmailAPIURL, AccessCode: cfg.EmailAccessCode,
+			URL:    cfg.EmailAPIURL,
 			Sender: cfg.EmailSender, SenderPassword: cfg.EmailSenderPassword,
 			HTTP: &http.Client{Timeout: 25 * time.Second},
 		},

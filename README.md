@@ -60,7 +60,7 @@ cp .env.example .env
 | `AUTH_EMAIL`        | Owner's email: sign-in and password reset (optional)     | —                        |
 | `AUTH_NAME`         | Owner's display name (optional)                          | —                        |
 | `EMAIL_API_URL`     | email-sender endpoint for sign-up and reset codes        | `https://email-sender.andypratamasamudera.com/send-email` |
-| `EMAIL_ACCESS_CODE`, `EMAIL_SENDER`, `EMAIL_SENDER_PASSWORD` | email-sender access (same as Kanban); without them sign-up and password reset are off | — |
+| `EMAIL_SENDER`, `EMAIL_SENDER_PASSWORD` | The address codes are sent from and its password; without them sign-up and password reset are off | — |
 | `OTP_EXPIRY_MINUTES`| How long an emailed code is valid (5–60)                 | `15`                     |
 | `ALLOW_REGISTRATION`| `0` closes sign-up; existing accounts can still sign in  | `1` (open)               |
 | `SESSION_TTL_HOURS` | Session lifetime in hours                                | `168`                    |

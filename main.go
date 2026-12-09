@@ -97,5 +97,5 @@ func main() {
 }
 
 func srvEmailReady(cfg *config.Config) bool {
-	return cfg.EmailAPIURL != "" && cfg.EmailAccessCode != "" && cfg.EmailSender != "" && cfg.EmailSenderPassword != ""
+	return cfg.EmailAPIURL != "" && cfg.EmailSender != "" && cfg.EmailSenderPassword != ""
 }

@@ -1,6 +1,7 @@
 // Package mailer sends email through the email-sender service
-// (email-sender.andypratamasamudera.com), the same API Kanban uses: a
-// multipart form POST answered with {"is_success": bool, "message": "..."}.
+// (email-sender.andypratamasamudera.com): a multipart form POST with the
+// sender, its password, the recipient, subject and HTML body, answered with
+// {"is_success": bool, "message": "..."}.
 package mailer
 
 import (
@@ -19,7 +20,6 @@ import (
 
 type Mailer struct {
 	URL            string // e.g. https://email-sender.andypratamasamudera.com/send-email
-	AccessCode     string
 	Sender         string // the address mail is sent from
 	SenderPassword string
 	HTTP           *http.Client
@@ -27,7 +27,7 @@ type Mailer struct {
 
 // Configured reports whether every setting needed to send is present.
 func (m *Mailer) Configured() bool {
-	return m != nil && m.URL != "" && m.AccessCode != "" && m.Sender != "" && m.SenderPassword != ""
+	return m != nil && m.URL != "" && m.Sender != "" && m.SenderPassword != ""
 }
 
 var ErrNotConfigured = errors.New("email sending is not set up on this server (EMAIL_* in .env)")
@@ -40,7 +40,6 @@ func (m *Mailer) Send(ctx context.Context, to, subject, htmlBody string) error {
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
 	for _, f := range [][2]string{
-		{"accessCode", m.AccessCode},
 		{"emailSender", m.Sender},
 		{"senderPassword", m.SenderPassword},
 		{"emailRecipient", to},

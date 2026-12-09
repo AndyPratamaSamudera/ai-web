@@ -33,10 +33,9 @@ type Config struct {
 	AuthName string
 
 	// Email codes for sign-up and password reset go through email-sender
-	// (the same service and settings as Kanban). Without them, sign-up and
+	// (the same service as Kanban). Without them, sign-up and
 	// "Forgot password" are off.
 	EmailAPIURL         string
-	EmailAccessCode     string
 	EmailSender         string
 	EmailSenderPassword string
 	OTPExpiryMinutes    int
@@ -67,7 +66,6 @@ func Load() *Config {
 	cfg.AuthName = strings.Join(strings.Fields(os.Getenv("AUTH_NAME")), " ")
 
 	cfg.EmailAPIURL = strings.TrimSpace(getEnv("EMAIL_API_URL", "https://email-sender.andypratamasamudera.com/send-email"))
-	cfg.EmailAccessCode = strings.TrimSpace(os.Getenv("EMAIL_ACCESS_CODE"))
 	cfg.EmailSender = strings.TrimSpace(os.Getenv("EMAIL_SENDER"))
 	cfg.EmailSenderPassword = strings.ReplaceAll(os.Getenv("EMAIL_SENDER_PASSWORD"), " ", "") // app passwords are shown with spaces
 	cfg.OTPExpiryMinutes = 15

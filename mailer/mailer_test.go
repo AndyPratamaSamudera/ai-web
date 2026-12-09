@@ -26,11 +26,11 @@ func TestSend(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	m := &Mailer{URL: srv.URL, AccessCode: "ac", Sender: "me@example.com", SenderPassword: "pw"}
+	m := &Mailer{URL: srv.URL, Sender: "me@example.com", SenderPassword: "pw"}
 	if err := m.Send(context.Background(), "you@example.com", "Hello", "<b>hi</b>"); err != nil {
 		t.Fatal(err)
 	}
-	for k, want := range map[string]string{"accessCode": "ac", "emailSender": "me@example.com", "senderPassword": "pw",
+	for k, want := range map[string]string{"emailSender": "me@example.com", "senderPassword": "pw",
 		"emailRecipient": "you@example.com", "subject": "Hello", "body": "<b>hi</b>"} {
 		if got[k] != want {
 			t.Errorf("%s = %q, want %q", k, got[k], want)
