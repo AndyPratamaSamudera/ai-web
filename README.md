@@ -25,7 +25,7 @@ A self-hosted, ultra-lightweight, high-speed AI chat web app written in **Go**. 
 - **Smart auto-routing**: detects the required capability (image/audio/document attachments or text keywords) and picks the best-matching model from the database.
 - **Central PostgreSQL storage**: tables `models`, `chats`, `messages`, `users`, `sessions`, `api_keys`.
 - **Accounts for everyone**:
-  - Anyone can create an account on the sign-in page ("Create one"); turn it off with `ALLOW_REGISTRATION=0`.
+  - Anyone can create an account with an email address and a password on the sign-in page ("Create one"), and signs in with them; turn sign-up off with `ALLOW_REGISTRATION=0`. The owner signs in with `AUTH_USERNAME`, or with `AUTH_EMAIL` once that is set.
   - Each account has its own models, chats and API keys. A new account starts empty and adds its own providers with its own API keys in the Models menu; the owner's models and keys are never used for anyone else.
   - Only the owner (`AUTH_USERNAME`) may point a model at a local or private address (Ollama, a local AI box). Other accounts are limited to public addresses, checked again on every call, so a Base URL cannot reach the server's own network.
   - Sign-in and sign-up are limited to 10 attempts per IP per 10 minutes.
@@ -54,6 +54,7 @@ cp .env.example .env
 | `PUBLIC_URL`        | Public base URL, shown in the curl snippet               | `http://localhost:$PORT` |
 | `AUTH_USERNAME`     | Owner account username                                   | `admin`                  |
 | `AUTH_PASSWORD`     | Owner account password (**required**)                    | —                        |
+| `AUTH_EMAIL`        | Owner's email, to sign in with it too (optional)         | —                        |
 | `ALLOW_REGISTRATION`| `0` closes sign-up; existing accounts can still sign in  | `1` (open)               |
 | `SESSION_TTL_HOURS` | Session lifetime in hours                                | `168`                    |
 | `COOKIE_SECURE`     | Set to `1` when served over HTTPS                        | `0`                      |

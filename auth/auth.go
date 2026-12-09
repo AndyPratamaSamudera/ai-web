@@ -25,25 +25,39 @@ type AuthContext struct {
 	ApiKeyName string
 }
 
-var usernameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{2,31}$`)
+// NormalizeLogin lowercases and trims what is typed at sign-in or sign-up
+// (an email address, or the owner's username).
+func NormalizeLogin(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
-// NormalizeUsername lowercases and trims a username typed at sign-in or sign-up.
-func NormalizeUsername(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+var emailRe = regexp.MustCompile(`^[a-z0-9.!#$%&'*+/=?^_{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$`)
 
-// CheckNewAccount says what is wrong with a username and password chosen at
-// sign-up, or "" when both are fine. The username must be normalized.
-func CheckNewAccount(username, password string) string {
+// ValidEmail reports whether a normalized email address looks deliverable.
+func ValidEmail(email string) bool {
+	return len(email) <= 254 && emailRe.MatchString(email) && !strings.Contains(email, "..")
+}
+
+// CheckNewAccount says what is wrong with an email and password chosen at
+// sign-up, or "" when both are fine. The email must be normalized.
+func CheckNewAccount(email, password string) string {
 	switch {
-	case !usernameRe.MatchString(username):
-		return "Username: 3 to 32 characters, lowercase letters, digits, dot, dash or underscore, starting with a letter or digit"
+	case !ValidEmail(email):
+		return "Enter a valid email address"
 	case len(password) < 8:
 		return "Password: at least 8 characters"
 	case len(password) > 200:
 		return "Password: at most 200 characters"
-	case strings.EqualFold(password, username):
-		return "Password must not be the same as the username"
+	case strings.EqualFold(password, email):
+		return "Password must not be the same as the email address"
 	}
 	return ""
+}
+
+// NewUserID is the internal ID of an account made at sign-up. It never
+// contains "@", so it cannot be mistaken for an email address at sign-in.
+func NewUserID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return "u_" + hex.EncodeToString(b)
 }
 
 func HashPassword(plain string) (string, error) {

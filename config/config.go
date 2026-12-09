@@ -26,6 +26,9 @@ type Config struct {
 	// (ALLOW_REGISTRATION, default on). Each account has its own models, chats
 	// and API keys; nobody else's models or keys are ever used for it.
 	AllowRegistration bool
+	// AuthEmail (AUTH_EMAIL, optional) lets the owner sign in with an email
+	// address too; the AUTH_USERNAME keeps working.
+	AuthEmail string
 }
 
 func Load() *Config {
@@ -48,6 +51,8 @@ func Load() *Config {
 			cfg.HistoryLimit = limit
 		}
 	}
+
+	cfg.AuthEmail = strings.ToLower(strings.TrimSpace(os.Getenv("AUTH_EMAIL")))
 
 	cfg.PublicURL = strings.TrimRight(strings.TrimSpace(getEnv("PUBLIC_URL", "http://localhost:"+cfg.Port)), "/")
 

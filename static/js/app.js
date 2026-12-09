@@ -193,7 +193,7 @@ document.addEventListener('DOMContentLoaded', () => {
       .then((res) => (res.ok ? res.json() : null))
       .then((me) => {
         if (me && me.publicUrl) renderCurlSnippet(me.publicUrl);
-        if (me && me.user) document.getElementById('accountName').textContent = me.user;
+        if (me && me.user) document.getElementById('accountName').textContent = me.display || me.user;
       })
       .catch(() => {});
 

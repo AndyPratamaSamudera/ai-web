@@ -45,6 +45,14 @@ func main() {
 		log.Fatalf("[fatal] Creating indexes failed: %v", err)
 	}
 
+	if cfg.AuthEmail != "" {
+		if !auth.ValidEmail(cfg.AuthEmail) {
+			log.Printf("[auth] AUTH_EMAIL %q is not a valid email address; ignored", cfg.AuthEmail)
+		} else if err := database.SetUserEmail(context.Background(), cfg.AuthUsername, cfg.AuthEmail); err != nil {
+			log.Printf("[auth] Could not set the owner's email (is another account using it?): %v", err)
+		}
+	}
+
 	_ = database.PruneSessions(context.Background())
 	fmt.Printf("[auth] Owner user '%s' ready (sign-up %s)\n", cfg.AuthUsername, map[bool]string{true: "open", false: "closed"}[cfg.AllowRegistration])
 

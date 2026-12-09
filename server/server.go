@@ -153,10 +153,11 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Username string `json:"username"`
+		Email    string `json:"email"`    // an email address, or the owner's username
+		Username string `json:"username"` // older clients
 		Password string `json:"password"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid data format"})
 		return
 	}
@@ -166,21 +167,27 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	username := auth.NormalizeUsername(req.Username)
-	u, err := s.database.GetUser(r.Context(), username)
+	login := auth.NormalizeLogin(req.Email)
+	if login == "" {
+		login = auth.NormalizeLogin(req.Username) // older clients
+	}
+	if !strings.Contains(login, "@") && login != s.cfg.AuthUsername {
+		login = "" // only the owner signs in with a username
+	}
+	u, err := s.database.GetUserByLogin(r.Context(), login)
 	if err != nil || u == nil || !auth.VerifyPassword(req.Password, u.PasswordHash) {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid username or password"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid email or password"})
 		return
 	}
 
-	token, _, err := auth.CreateSession(r.Context(), s.database, username, s.cfg.SessionTTLHours)
+	token, _, err := auth.CreateSession(r.Context(), s.database, u.ID, s.cfg.SessionTTLHours)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to create session"})
 		return
 	}
 
 	auth.SetSessionCookie(w, token, s.cfg.SessionTTLHours*3600, s.cfg.CookieSecure)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "user": username})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "user": u.ID})
 }
 
 // handleAuthConfig tells the sign-in page whether it may offer sign-up.
@@ -205,15 +212,15 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Username string `json:"username"`
+		Email    string `json:"email"`
 		Password string `json:"password"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid data format"})
 		return
 	}
-	username := auth.NormalizeUsername(req.Username)
-	if msg := auth.CheckNewAccount(username, req.Password); msg != "" {
+	email := auth.NormalizeLogin(req.Email)
+	if msg := auth.CheckNewAccount(email, req.Password); msg != "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
 		return
 	}
@@ -223,24 +230,25 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to create account"})
 		return
 	}
-	created, err := s.database.CreateUser(r.Context(), username, hash)
+	id := auth.NewUserID()
+	created, err := s.database.CreateUser(r.Context(), id, email, hash)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to create account"})
 		return
 	}
 	if !created {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "That username is taken"})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "An account with this email already exists. Sign in instead."})
 		return
 	}
-	log.Printf("auth: new account %q", username)
+	log.Printf("auth: new account %s", id)
 
-	token, _, err := auth.CreateSession(r.Context(), s.database, username, s.cfg.SessionTTLHours)
+	token, _, err := auth.CreateSession(r.Context(), s.database, id, s.cfg.SessionTTLHours)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Account created, but signing in failed. Sign in again."})
 		return
 	}
 	auth.SetSessionCookie(w, token, s.cfg.SessionTTLHours*3600, s.cfg.CookieSecure)
-	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "user": username})
+	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "user": id})
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -259,8 +267,13 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	authCtx := getAuthCtx(r)
+	display := authCtx.UserID // shown in the sidebar: the email when there is one
+	if u, err := s.database.GetUser(r.Context(), authCtx.UserID); err == nil && u != nil && u.Email != nil {
+		display = *u.Email
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user":      authCtx.UserID,
+		"display":   display,
 		"owner":     authCtx.UserID == s.cfg.AuthUsername,
 		"apiKey":    authCtx.ApiKeyName,
 		"publicUrl": s.cfg.PublicURL,

@@ -1,6 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
   const form = document.getElementById('loginForm');
-  const userIn = document.getElementById('username');
+  const emailIn = document.getElementById('email');
   const passIn = document.getElementById('password');
   const togglePass = document.getElementById('togglePass');
   const errorEl = document.getElementById('loginError');
@@ -22,7 +22,6 @@ document.addEventListener('DOMContentLoaded', () => {
     switchText.textContent = up ? 'Already have an account?' : 'No account yet?';
     switchBtn.textContent = up ? 'Sign in' : 'Create one';
     passIn.setAttribute('autocomplete', up ? 'new-password' : 'current-password');
-    userIn.setAttribute('placeholder', up ? 'e.g. andy' : 'Username');
     passHint.hidden = !up;
     signupNote.hidden = !up;
     errorEl.hidden = true;
@@ -44,7 +43,7 @@ document.addEventListener('DOMContentLoaded', () => {
     mode = mode === 'signin' ? 'signup' : 'signin';
     history.replaceState(null, '', mode === 'signup' ? '#signup' : location.pathname);
     render();
-    userIn.focus();
+    emailIn.focus();
   });
 
   togglePass.addEventListener('click', () => {
@@ -59,9 +58,9 @@ document.addEventListener('DOMContentLoaded', () => {
     errorEl.hidden = true;
     errorEl.textContent = '';
 
-    const username = userIn.value.trim();
+    const email = emailIn.value.trim();
     const password = passIn.value;
-    if (!username || !password) return;
+    if (!email || !password) return;
 
     const up = mode === 'signup';
     const idleLabel = submitBtn.textContent;
@@ -72,7 +71,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const res = await fetch(up ? '/api/register' : '/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ email, password }),
       });
 
       const data = await res.json().catch(() => ({}));
@@ -82,7 +81,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       errorEl.textContent = data.error || (up
         ? 'Could not create the account.'
-        : 'Authentication failed. Please check your username and password.');
+        : 'Sign-in failed. Check your email and password.');
       errorEl.hidden = false;
       if (!up) {
         passIn.value = '';

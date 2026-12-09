@@ -63,6 +63,7 @@ type ChatDetail struct {
 
 type User struct {
 	ID           string    `json:"id"`
+	Email        *string   `json:"email,omitempty"` // lowercase; the owner may have none
 	PasswordHash string    `json:"password_hash"`
 	CreatedAt    time.Time `json:"created_at"`
 }
@@ -121,6 +122,7 @@ func (d *DB) InitSchema(ctx context.Context) error {
 	schema := `
     CREATE TABLE IF NOT EXISTS users (
       id            VARCHAR(64) PRIMARY KEY,
+      email         VARCHAR(254),
       password_hash TEXT         NOT NULL,
       created_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
     );
@@ -199,6 +201,7 @@ func (d *DB) InitSchema(ctx context.Context) error {
 
 	// Migrate models columns from older schema versions
 	migrations := []string{
+		"ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(254)",
 		"ALTER TABLE models ADD COLUMN IF NOT EXISTS api_endpoint VARCHAR(255)",
 		"ALTER TABLE models ADD COLUMN IF NOT EXISTS api_key_env VARCHAR(80)",
 		"ALTER TABLE models ADD COLUMN IF NOT EXISTS api_model VARCHAR(160)",
@@ -288,6 +291,7 @@ func (d *DB) CreateIndexes(ctx context.Context) error {
     CREATE INDEX IF NOT EXISTS idx_chats_user_updated ON chats (user_id, updated_at DESC);
     CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions (expires_at);
     CREATE INDEX IF NOT EXISTS idx_api_keys_hash ON api_keys (key_hash);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users (email) WHERE email IS NOT NULL;
     DROP INDEX IF EXISTS idx_chats_updated;`)
 	return err
 }
@@ -556,9 +560,22 @@ func (d *DB) CreateMessage(ctx context.Context, userID, chatID, role, text strin
 // ===== Users & Sessions =====
 
 func (d *DB) GetUser(ctx context.Context, username string) (*User, error) {
+	return d.getUser(ctx, "id", username)
+}
+
+// GetUserByLogin finds the account for what was typed at sign-in: an email
+// address, or the owner's username (which never contains "@").
+func (d *DB) GetUserByLogin(ctx context.Context, login string) (*User, error) {
+	if strings.Contains(login, "@") {
+		return d.getUser(ctx, "email", login)
+	}
+	return d.getUser(ctx, "id", login)
+}
+
+func (d *DB) getUser(ctx context.Context, column, value string) (*User, error) {
 	var u User
-	err := d.Pool.QueryRow(ctx, "SELECT id, password_hash, created_at FROM users WHERE id = $1", username).
-		Scan(&u.ID, &u.PasswordHash, &u.CreatedAt)
+	err := d.Pool.QueryRow(ctx, "SELECT id, email, password_hash, created_at FROM users WHERE "+column+" = $1", value).
+		Scan(&u.ID, &u.Email, &u.PasswordHash, &u.CreatedAt)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, nil
@@ -578,15 +595,22 @@ func (d *DB) UpsertUser(ctx context.Context, username, passwordHash string) erro
 	return err
 }
 
-// CreateUser adds a new account; created is false when the username is taken.
-func (d *DB) CreateUser(ctx context.Context, username, passwordHash string) (created bool, err error) {
+// CreateUser adds a new account; created is false when the email (or ID) is
+// already taken.
+func (d *DB) CreateUser(ctx context.Context, id, email, passwordHash string) (created bool, err error) {
 	ct, err := d.Pool.Exec(ctx,
-		`INSERT INTO users (id, password_hash, created_at) VALUES ($1, $2, now()) ON CONFLICT (id) DO NOTHING`,
-		username, passwordHash)
+		`INSERT INTO users (id, email, password_hash, created_at) VALUES ($1, $2, $3, now()) ON CONFLICT DO NOTHING`,
+		id, email, passwordHash)
 	if err != nil {
 		return false, err
 	}
 	return ct.RowsAffected() == 1, nil
+}
+
+// SetUserEmail gives an account (the owner, from AUTH_EMAIL) its email address.
+func (d *DB) SetUserEmail(ctx context.Context, id, email string) error {
+	_, err := d.Pool.Exec(ctx, "UPDATE users SET email = $2 WHERE id = $1 AND email IS DISTINCT FROM $2", id, email)
+	return err
 }
 
 func (d *DB) DeleteUserSessions(ctx context.Context, username string) error {
