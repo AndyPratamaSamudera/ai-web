@@ -34,7 +34,7 @@ func (s *Server) handleOpenAIModels(w http.ResponseWriter, r *http.Request) {
 		openAIError(w, http.StatusMethodNotAllowed, "invalid_request_error", "method not allowed")
 		return
 	}
-	models, err := s.database.ListModels(r.Context())
+	models, err := s.database.ListModels(r.Context(), userOf(r))
 	if err != nil {
 		openAIError(w, http.StatusInternalServerError, "server_error", err.Error())
 		return
@@ -116,14 +116,14 @@ func (s *Server) handleOpenAIChat(w http.ResponseWriter, r *http.Request) {
 	if autoRouted {
 		modelID = ""
 	} else {
-		m, err := s.database.GetModel(r.Context(), modelID)
+		m, err := s.database.GetModel(r.Context(), userOf(r), modelID)
 		if err != nil || m == nil {
 			openAIError(w, http.StatusNotFound, "invalid_request_error", fmt.Sprintf("model '%s' not found", modelID))
 			return
 		}
 		modelID = m.ID
 	}
-	candidates, err := router.ResolveCandidates(r.Context(), s.database, capability, modelID)
+	candidates, err := router.ResolveCandidates(r.Context(), s.database, userOf(r), capability, modelID)
 	if err != nil {
 		openAIError(w, http.StatusInternalServerError, "server_error", err.Error())
 		return
@@ -161,11 +161,11 @@ func (s *Server) handleOpenAIChat(w http.ResponseWriter, r *http.Request) {
 		if m.ApiModel != nil && *m.ApiModel != "" {
 			apiModel = *m.ApiModel
 		}
-		data, err := adapter.Complete(r.Context(), adapter.CompletionParams{
+		data, err := adapter.Complete(s.providerCtx(r), adapter.CompletionParams{
 			Format: m.ApiFormat, BaseURL: m.BaseURL, ApiKey: m.ApiKey, Model: apiModel, Body: body,
 		})
 		if err == nil {
-			router.MarkHealthy(m.ID)
+			router.MarkHealthy(router.Key(*m))
 			reply, chosen = data, m
 			break
 		}
@@ -177,7 +177,7 @@ func (s *Server) handleOpenAIChat(w http.ResponseWriter, r *http.Request) {
 		if !errors.As(err, &pe) || cooldown != rateLimitCooldown {
 			limited = false
 		}
-		router.MarkFailed(m.ID, cooldown)
+		router.MarkFailed(router.Key(*m), cooldown)
 		failures = append(failures, fmt.Sprintf("%s: %v", m.Name, err))
 		log.Printf("v1 chat: model %s failed (%v)", m.Name, err)
 	}

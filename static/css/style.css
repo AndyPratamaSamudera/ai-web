@@ -311,6 +311,22 @@ body::after {
   color: var(--danger);
 }
 
+.account-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.account-name {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 110px;
+}
+
 /* ===== Main Content ===== */
 .main-content {
   flex: 1;

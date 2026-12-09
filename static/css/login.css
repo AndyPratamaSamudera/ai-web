@@ -202,6 +202,35 @@ body {
   color: var(--text-dim);
 }
 
+.field-hint {
+  font-size: 10.5px;
+  color: var(--text-dim);
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  color: var(--text-main);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0 2px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--text-dim);
+}
+
+.link-btn:hover {
+  text-decoration-color: var(--text-main);
+}
+
+.login-note {
+  margin-top: 12px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+  text-align: center;
+}
+
 /* Ambient light */
 body::before,
 body::after {

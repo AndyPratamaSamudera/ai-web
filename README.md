@@ -24,6 +24,11 @@ A self-hosted, ultra-lightweight, high-speed AI chat web app written in **Go**. 
   - Local AI (self-hosted RAG server with `/api/v1/chat/stream`, no API key needed)
 - **Smart auto-routing**: detects the required capability (image/audio/document attachments or text keywords) and picks the best-matching model from the database.
 - **Central PostgreSQL storage**: tables `models`, `chats`, `messages`, `users`, `sessions`, `api_keys`.
+- **Accounts for everyone**:
+  - Anyone can create an account on the sign-in page ("Create one"); turn it off with `ALLOW_REGISTRATION=0`.
+  - Each account has its own models, chats and API keys. A new account starts empty and adds its own providers with its own API keys in the Models menu; the owner's models and keys are never used for anyone else.
+  - Only the owner (`AUTH_USERNAME`) may point a model at a local or private address (Ollama, a local AI box). Other accounts are limited to public addresses, checked again on every call, so a Base URL cannot reach the server's own network.
+  - Sign-in and sign-up are limited to 10 attempts per IP per 10 minutes.
 - **Secure authentication**:
   - `scrypt` password hashing.
   - HttpOnly session cookies with sliding expiration.
@@ -49,8 +54,11 @@ cp .env.example .env
 | `PUBLIC_URL`        | Public base URL, shown in the curl snippet               | `http://localhost:$PORT` |
 | `AUTH_USERNAME`     | Owner account username                                   | `admin`                  |
 | `AUTH_PASSWORD`     | Owner account password (**required**)                    | —                        |
+| `ALLOW_REGISTRATION`| `0` closes sign-up; existing accounts can still sign in  | `1` (open)               |
 | `SESSION_TTL_HOURS` | Session lifetime in hours                                | `168`                    |
 | `COOKIE_SECURE`     | Set to `1` when served over HTTPS                        | `0`                      |
+
+Upgrading from a single-user version: on the first start, every existing model, chat and API key is moved to the owner account (`AUTH_USERNAME`), so nothing changes for the owner or for callers that already use its API keys (Fleet included).
 
 `.env` is read from the current directory or its parent. Real environment variables take precedence over `.env`.
 

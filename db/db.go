@@ -16,6 +16,7 @@ type DB struct {
 }
 
 type Model struct {
+	UserID         string    `json:"-"` // the account that owns the model
 	ID             string    `json:"id"`
 	Name           string    `json:"name"`
 	Vendor         string    `json:"vendor"`
@@ -75,6 +76,7 @@ type Session struct {
 
 type ApiKey struct {
 	ID         string     `json:"id"`
+	UserID     string     `json:"-"`
 	Name       string     `json:"name"`
 	KeyPrefix  string     `json:"key_prefix"`
 	CreatedAt  time.Time  `json:"created_at"`
@@ -117,8 +119,15 @@ func (d *DB) Close() {
 
 func (d *DB) InitSchema(ctx context.Context) error {
 	schema := `
+    CREATE TABLE IF NOT EXISTS users (
+      id            VARCHAR(64) PRIMARY KEY,
+      password_hash TEXT         NOT NULL,
+      created_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
+    );
+
     CREATE TABLE IF NOT EXISTS models (
-      id           VARCHAR(64) PRIMARY KEY,
+      user_id      VARCHAR(64)  NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      id           VARCHAR(64)  NOT NULL,
       name         VARCHAR(120) NOT NULL,
       vendor       VARCHAR(80)  NOT NULL,
       capabilities TEXT[]       NOT NULL,
@@ -131,7 +140,8 @@ func (d *DB) InitSchema(ctx context.Context) error {
       api_format   VARCHAR(20) DEFAULT 'openai'
            CHECK (api_format IN ('openai', 'google', 'anthropic', 'local')),
       api_key      TEXT,
-      base_url     VARCHAR(255)
+      base_url     VARCHAR(255),
+      PRIMARY KEY (user_id, id)
     );
 
     CREATE TABLE IF NOT EXISTS providers (
@@ -146,26 +156,24 @@ func (d *DB) InitSchema(ctx context.Context) error {
     );
 
     CREATE TABLE IF NOT EXISTS chats (
-      id         VARCHAR(64) PRIMARY KEY,
+      user_id    VARCHAR(64) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      id         VARCHAR(64) NOT NULL,
       title      TEXT        NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, id)
     );
 
     CREATE TABLE IF NOT EXISTS messages (
       id         BIGSERIAL PRIMARY KEY,
-      chat_id    VARCHAR(64) NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+      user_id    VARCHAR(64) NOT NULL,
+      chat_id    VARCHAR(64) NOT NULL,
       role       VARCHAR(16) NOT NULL CHECK (role IN ('user', 'assistant')),
       text       TEXT        NOT NULL DEFAULT '',
       model      VARCHAR(120),
       files      JSONB       NOT NULL DEFAULT '[]'::jsonb,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-    );
-
-    CREATE TABLE IF NOT EXISTS users (
-      id            VARCHAR(64) PRIMARY KEY,
-      password_hash TEXT         NOT NULL,
-      created_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      FOREIGN KEY (user_id, chat_id) REFERENCES chats(user_id, id) ON DELETE CASCADE
     );
 
     CREATE TABLE IF NOT EXISTS sessions (
@@ -177,17 +185,13 @@ func (d *DB) InitSchema(ctx context.Context) error {
 
     CREATE TABLE IF NOT EXISTS api_keys (
       id           VARCHAR(64) PRIMARY KEY,
+      user_id      VARCHAR(64)  NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       name         VARCHAR(120) NOT NULL,
       key_hash     VARCHAR(64)  NOT NULL UNIQUE,
       key_prefix   VARCHAR(16)  NOT NULL,
       created_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
       last_used_at TIMESTAMPTZ
     );
-
-    CREATE INDEX IF NOT EXISTS idx_messages_chat ON messages (chat_id, id);
-    CREATE INDEX IF NOT EXISTS idx_chats_updated ON chats (updated_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions (expires_at);
-    CREATE INDEX IF NOT EXISTS idx_api_keys_hash ON api_keys (key_hash);
 	`
 	if _, err := d.Pool.Exec(ctx, schema); err != nil {
 		return err
@@ -215,64 +219,155 @@ func (d *DB) InitSchema(ctx context.Context) error {
 	return nil
 }
 
-// ===== Models =====
+// MigrateToAccounts gives every model, chat, message and API key made before
+// accounts existed (when ai-web had a single user) to the owner, and makes
+// model and chat IDs unique per account instead of across the whole server.
+// It runs on every start and does nothing once the tables have a user_id.
+func (d *DB) MigrateToAccounts(ctx context.Context, owner string) error {
+	var pending bool
+	err := d.Pool.QueryRow(ctx, `
+    SELECT NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+       WHERE table_schema = current_schema() AND table_name = 'chats' AND column_name = 'user_id')`).Scan(&pending)
+	if err != nil || !pending {
+		return err
+	}
 
-func (d *DB) ListModels(ctx context.Context) ([]Model, error) {
-	query := `
-    SELECT m.id, m.name, m.vendor, m.capabilities, m.priority,
-           COALESCE(m.description, ''), COALESCE(m.color, '#6b7280'),
-           COALESCE(m.api_format, 'openai'), COALESCE(m.base_url, ''),
-           m.api_model,
-           (m.api_key IS NOT NULL AND m.api_key <> '') AS has_key,
-           p.name AS provider_name, p.format AS provider_format,
-           m.created_at
-      FROM models m
-      LEFT JOIN providers p ON p.id = m.provider_id
-     ORDER BY m.priority ASC, m.name ASC
-	`
-	rows, err := d.Pool.Query(ctx, query)
+	tx, err := d.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	steps := []string{
+		// models: owned by an account, IDs unique per account
+		`ALTER TABLE models ADD COLUMN user_id VARCHAR(64)`,
+		`UPDATE models SET user_id = $1`,
+		`ALTER TABLE models ALTER COLUMN user_id SET NOT NULL`,
+		`ALTER TABLE models DROP CONSTRAINT models_pkey`,
+		`ALTER TABLE models ADD PRIMARY KEY (user_id, id)`,
+		`ALTER TABLE models ADD FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`,
+		// chats and messages: same, a message points at its account's chat
+		`ALTER TABLE messages DROP CONSTRAINT IF EXISTS messages_chat_id_fkey`,
+		`ALTER TABLE chats ADD COLUMN user_id VARCHAR(64)`,
+		`UPDATE chats SET user_id = $1`,
+		`ALTER TABLE chats ALTER COLUMN user_id SET NOT NULL`,
+		`ALTER TABLE chats DROP CONSTRAINT chats_pkey`,
+		`ALTER TABLE chats ADD PRIMARY KEY (user_id, id)`,
+		`ALTER TABLE chats ADD FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`,
+		`ALTER TABLE messages ADD COLUMN user_id VARCHAR(64)`,
+		`UPDATE messages SET user_id = $1`,
+		`ALTER TABLE messages ALTER COLUMN user_id SET NOT NULL`,
+		`ALTER TABLE messages ADD FOREIGN KEY (user_id, chat_id) REFERENCES chats(user_id, id) ON DELETE CASCADE`,
+		// API keys act for the account that made them
+		`ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS user_id VARCHAR(64)`,
+		`UPDATE api_keys SET user_id = $1 WHERE user_id IS NULL`,
+		`ALTER TABLE api_keys ALTER COLUMN user_id SET NOT NULL`,
+		`ALTER TABLE api_keys ADD FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`,
+	}
+	for _, q := range steps {
+		var err error
+		if strings.Contains(q, "$1") {
+			_, err = tx.Exec(ctx, q, owner)
+		} else {
+			_, err = tx.Exec(ctx, q)
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", q, err)
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+// CreateIndexes adds the indexes; called after MigrateToAccounts, since some
+// of them cover the user_id columns it adds.
+func (d *DB) CreateIndexes(ctx context.Context) error {
+	_, err := d.Pool.Exec(ctx, `
+    DROP INDEX IF EXISTS idx_messages_chat;
+    CREATE INDEX IF NOT EXISTS idx_messages_user_chat ON messages (user_id, chat_id, id);
+    CREATE INDEX IF NOT EXISTS idx_chats_user_updated ON chats (user_id, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions (expires_at);
+    CREATE INDEX IF NOT EXISTS idx_api_keys_hash ON api_keys (key_hash);
+    DROP INDEX IF EXISTS idx_chats_updated;`)
+	return err
+}
+
+// ===== Models =====
+// Every model, chat and API key belongs to one account (userID); queries never
+// cross accounts.
+
+const modelColumns = `
+    m.user_id, m.id, m.name, m.vendor, m.capabilities, m.priority,
+    COALESCE(m.description, ''), COALESCE(m.color, '#6b7280'),
+    COALESCE(m.api_format, 'openai'), COALESCE(m.base_url, ''),
+    COALESCE(m.api_key, ''), m.api_model,
+    (m.api_key IS NOT NULL AND m.api_key <> '') AS has_key,
+    p.name AS provider_name, p.format AS provider_format, m.created_at`
+
+func scanModel(row pgx.Row) (Model, error) {
+	var m Model
+	err := row.Scan(
+		&m.UserID, &m.ID, &m.Name, &m.Vendor, &m.Capabilities, &m.Priority,
+		&m.Description, &m.Color, &m.ApiFormat, &m.BaseURL,
+		&m.ApiKey, &m.ApiModel, &m.HasKey, &m.ProviderName, &m.ProviderFormat,
+		&m.CreatedAt,
+	)
+	return m, err
+}
+
+func (d *DB) queryModels(ctx context.Context, query string, args ...any) ([]Model, error) {
+	rows, err := d.Pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-
 	var models []Model
 	for rows.Next() {
-		var m Model
-		err := rows.Scan(
-			&m.ID, &m.Name, &m.Vendor, &m.Capabilities, &m.Priority,
-			&m.Description, &m.Color, &m.ApiFormat, &m.BaseURL,
-			&m.ApiModel, &m.HasKey, &m.ProviderName, &m.ProviderFormat,
-			&m.CreatedAt,
-		)
+		m, err := scanModel(rows)
 		if err != nil {
 			return nil, err
 		}
 		models = append(models, m)
 	}
-	return models, nil
+	return models, rows.Err()
 }
 
-func (d *DB) GetModel(ctx context.Context, id string) (*Model, error) {
-	query := `
-    SELECT m.id, m.name, m.vendor, m.capabilities, m.priority,
-           COALESCE(m.description, ''), COALESCE(m.color, '#6b7280'),
-           COALESCE(m.api_format, 'openai'), COALESCE(m.base_url, ''),
-           COALESCE(m.api_key, ''), m.api_model,
-           (m.api_key IS NOT NULL AND m.api_key <> '') AS has_key,
-           p.name AS provider_name, m.created_at
+// ListModels lists the account's models without their API keys.
+func (d *DB) ListModels(ctx context.Context, userID string) ([]Model, error) {
+	models, err := d.queryModels(ctx, `
+    SELECT `+modelColumns+`
       FROM models m
       LEFT JOIN providers p ON p.id = m.provider_id
-     WHERE LOWER(m.id) = LOWER($1) OR LOWER(m.name) = LOWER($1)
-     ORDER BY (LOWER(m.id) = LOWER($1)) DESC
-     LIMIT 1
-	`
-	var m Model
-	err := d.Pool.QueryRow(ctx, query, strings.TrimSpace(id)).Scan(
-		&m.ID, &m.Name, &m.Vendor, &m.Capabilities, &m.Priority,
-		&m.Description, &m.Color, &m.ApiFormat, &m.BaseURL,
-		&m.ApiKey, &m.ApiModel, &m.HasKey, &m.ProviderName, &m.CreatedAt,
-	)
+     WHERE m.user_id = $1
+     ORDER BY m.priority ASC, m.name ASC`, userID)
+	for i := range models {
+		models[i].ApiKey = ""
+	}
+	return models, err
+}
+
+// UsableModels lists the account's models that can be called (a Base URL, and
+// an API key unless the format needs none), API keys included.
+func (d *DB) UsableModels(ctx context.Context, userID string) ([]Model, error) {
+	return d.queryModels(ctx, `
+    SELECT `+modelColumns+`
+      FROM models m
+      LEFT JOIN providers p ON p.id = m.provider_id
+     WHERE m.user_id = $1
+       AND (m.base_url IS NOT NULL AND m.base_url <> '')
+       AND ((m.api_key IS NOT NULL AND m.api_key <> '') OR m.api_format = 'local')
+     ORDER BY m.priority ASC, array_length(m.capabilities, 1) ASC`, userID)
+}
+
+// GetModel finds one of the account's models by ID or display name, API key included.
+func (d *DB) GetModel(ctx context.Context, userID, id string) (*Model, error) {
+	m, err := scanModel(d.Pool.QueryRow(ctx, `
+    SELECT `+modelColumns+`
+      FROM models m
+      LEFT JOIN providers p ON p.id = m.provider_id
+     WHERE m.user_id = $1 AND (LOWER(m.id) = LOWER($2) OR LOWER(m.name) = LOWER($2))
+     ORDER BY (LOWER(m.id) = LOWER($2)) DESC
+     LIMIT 1`, userID, strings.TrimSpace(id)))
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, nil
@@ -284,27 +379,28 @@ func (d *DB) GetModel(ctx context.Context, id string) (*Model, error) {
 
 func (d *DB) CreateModel(ctx context.Context, m *Model) error {
 	query := `
-    INSERT INTO models (id, name, vendor, capabilities, priority, description, color,
+    INSERT INTO models (user_id, id, name, vendor, capabilities, priority, description, color,
                         api_format, api_key, base_url, api_model)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
     RETURNING created_at
 	`
 	return d.Pool.QueryRow(ctx, query,
-		m.ID, m.Name, m.Vendor, m.Capabilities, m.Priority, m.Description, m.Color,
+		m.UserID, m.ID, m.Name, m.Vendor, m.Capabilities, m.Priority, m.Description, m.Color,
 		m.ApiFormat, m.ApiKey, m.BaseURL, m.ApiModel,
 	).Scan(&m.CreatedAt)
 }
 
+// UpdateModel replaces the account's model oldID with m (m.UserID must be set).
 func (d *DB) UpdateModel(ctx context.Context, oldID string, m *Model) error {
 	query := `
     UPDATE models
-       SET id = $2, name = $3, vendor = $4, capabilities = $5, priority = $6,
-           description = $7, color = $8, api_format = $9, api_key = $10,
-           base_url = $11, api_model = $12, provider_id = NULL
-     WHERE id = $1
+       SET id = $3, name = $4, vendor = $5, capabilities = $6, priority = $7,
+           description = $8, color = $9, api_format = $10, api_key = $11,
+           base_url = $12, api_model = $13, provider_id = NULL
+     WHERE user_id = $1 AND id = $2
 	`
 	ct, err := d.Pool.Exec(ctx, query,
-		oldID, m.ID, m.Name, m.Vendor, m.Capabilities, m.Priority,
+		m.UserID, oldID, m.ID, m.Name, m.Vendor, m.Capabilities, m.Priority,
 		m.Description, m.Color, m.ApiFormat, m.ApiKey, m.BaseURL, m.ApiModel,
 	)
 	if err != nil {
@@ -316,8 +412,8 @@ func (d *DB) UpdateModel(ctx context.Context, oldID string, m *Model) error {
 	return nil
 }
 
-func (d *DB) DeleteModel(ctx context.Context, id string) error {
-	ct, err := d.Pool.Exec(ctx, "DELETE FROM models WHERE id = $1", id)
+func (d *DB) DeleteModel(ctx context.Context, userID, id string) error {
+	ct, err := d.Pool.Exec(ctx, "DELETE FROM models WHERE user_id = $1 AND id = $2", userID, id)
 	if err != nil {
 		return err
 	}
@@ -329,16 +425,17 @@ func (d *DB) DeleteModel(ctx context.Context, id string) error {
 
 // ===== Chats & Messages =====
 
-func (d *DB) ListChats(ctx context.Context) ([]Chat, error) {
+func (d *DB) ListChats(ctx context.Context, userID string) ([]Chat, error) {
 	query := `
     SELECT c.id, c.title, c.created_at, c.updated_at,
            COUNT(m.id)::int AS message_count
       FROM chats c
-      LEFT JOIN messages m ON m.chat_id = c.id
-     GROUP BY c.id
+      LEFT JOIN messages m ON m.user_id = c.user_id AND m.chat_id = c.id
+     WHERE c.user_id = $1
+     GROUP BY c.user_id, c.id
      ORDER BY c.updated_at DESC
 	`
-	rows, err := d.Pool.Query(ctx, query)
+	rows, err := d.Pool.Query(ctx, query, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -352,13 +449,13 @@ func (d *DB) ListChats(ctx context.Context) ([]Chat, error) {
 		}
 		chats = append(chats, c)
 	}
-	return chats, nil
+	return chats, rows.Err()
 }
 
-func (d *DB) GetChatDetail(ctx context.Context, chatID string) (*ChatDetail, error) {
+func (d *DB) GetChatDetail(ctx context.Context, userID, chatID string) (*ChatDetail, error) {
 	var detail ChatDetail
-	queryChat := `SELECT id, title, created_at, updated_at FROM chats WHERE id = $1`
-	err := d.Pool.QueryRow(ctx, queryChat, chatID).Scan(
+	queryChat := `SELECT id, title, created_at, updated_at FROM chats WHERE user_id = $1 AND id = $2`
+	err := d.Pool.QueryRow(ctx, queryChat, userID, chatID).Scan(
 		&detail.ID, &detail.Title, &detail.CreatedAt, &detail.UpdatedAt,
 	)
 	if err != nil {
@@ -371,10 +468,10 @@ func (d *DB) GetChatDetail(ctx context.Context, chatID string) (*ChatDetail, err
 	queryMsgs := `
     SELECT id, role, text, model, files, created_at
       FROM messages
-     WHERE chat_id = $1
+     WHERE user_id = $1 AND chat_id = $2
      ORDER BY id ASC
 	`
-	rows, err := d.Pool.Query(ctx, queryMsgs, chatID)
+	rows, err := d.Pool.Query(ctx, queryMsgs, userID, chatID)
 	if err != nil {
 		return nil, err
 	}
@@ -389,34 +486,34 @@ func (d *DB) GetChatDetail(ctx context.Context, chatID string) (*ChatDetail, err
 		}
 		detail.Messages = append(detail.Messages, m)
 	}
-	return &detail, nil
+	return &detail, rows.Err()
 }
 
-func (d *DB) UpsertChat(ctx context.Context, id, title string) (*Chat, error) {
+func (d *DB) UpsertChat(ctx context.Context, userID, id, title string) (*Chat, error) {
 	query := `
-    INSERT INTO chats (id, title)
-    VALUES ($1, $2)
-    ON CONFLICT (id) DO UPDATE
+    INSERT INTO chats (user_id, id, title)
+    VALUES ($1, $2, $3)
+    ON CONFLICT (user_id, id) DO UPDATE
       SET title = EXCLUDED.title, updated_at = now()
     RETURNING id, title, created_at, updated_at
 	`
 	var c Chat
-	err := d.Pool.QueryRow(ctx, query, id, title).Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt)
+	err := d.Pool.QueryRow(ctx, query, userID, id, title).Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
 	return &c, nil
 }
 
-func (d *DB) UpdateChatTitle(ctx context.Context, id, title string) (*Chat, error) {
+func (d *DB) UpdateChatTitle(ctx context.Context, userID, id, title string) (*Chat, error) {
 	query := `
     UPDATE chats
-       SET title = $2, updated_at = now()
-     WHERE id = $1
+       SET title = $3, updated_at = now()
+     WHERE user_id = $1 AND id = $2
     RETURNING id, title, created_at, updated_at
 	`
 	var c Chat
-	err := d.Pool.QueryRow(ctx, query, id, title).Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt)
+	err := d.Pool.QueryRow(ctx, query, userID, id, title).Scan(&c.ID, &c.Title, &c.CreatedAt, &c.UpdatedAt)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, nil
@@ -426,8 +523,8 @@ func (d *DB) UpdateChatTitle(ctx context.Context, id, title string) (*Chat, erro
 	return &c, nil
 }
 
-func (d *DB) DeleteChat(ctx context.Context, id string) error {
-	ct, err := d.Pool.Exec(ctx, "DELETE FROM chats WHERE id = $1", id)
+func (d *DB) DeleteChat(ctx context.Context, userID, id string) error {
+	ct, err := d.Pool.Exec(ctx, "DELETE FROM chats WHERE user_id = $1 AND id = $2", userID, id)
 	if err != nil {
 		return err
 	}
@@ -437,17 +534,17 @@ func (d *DB) DeleteChat(ctx context.Context, id string) error {
 	return nil
 }
 
-func (d *DB) CreateMessage(ctx context.Context, chatID, role, text string, model *string, files json.RawMessage) (*Message, error) {
+func (d *DB) CreateMessage(ctx context.Context, userID, chatID, role, text string, model *string, files json.RawMessage) (*Message, error) {
 	if len(files) == 0 {
 		files = json.RawMessage("[]")
 	}
 	query := `
-    INSERT INTO messages (chat_id, role, text, model, files)
-    VALUES ($1, $2, $3, $4, $5)
+    INSERT INTO messages (user_id, chat_id, role, text, model, files)
+    VALUES ($1, $2, $3, $4, $5, $6)
     RETURNING id, chat_id, role, text, model, files, created_at
 	`
 	var m Message
-	err := d.Pool.QueryRow(ctx, query, chatID, role, text, model, files).Scan(
+	err := d.Pool.QueryRow(ctx, query, userID, chatID, role, text, model, files).Scan(
 		&m.ID, &m.ChatID, &m.Role, &m.Text, &m.Model, &m.Files, &m.CreatedAt,
 	)
 	if err != nil {
@@ -479,6 +576,17 @@ func (d *DB) UpsertUser(ctx context.Context, username, passwordHash string) erro
 	`
 	_, err := d.Pool.Exec(ctx, query, username, passwordHash)
 	return err
+}
+
+// CreateUser adds a new account; created is false when the username is taken.
+func (d *DB) CreateUser(ctx context.Context, username, passwordHash string) (created bool, err error) {
+	ct, err := d.Pool.Exec(ctx,
+		`INSERT INTO users (id, password_hash, created_at) VALUES ($1, $2, now()) ON CONFLICT (id) DO NOTHING`,
+		username, passwordHash)
+	if err != nil {
+		return false, err
+	}
+	return ct.RowsAffected() == 1, nil
 }
 
 func (d *DB) DeleteUserSessions(ctx context.Context, username string) error {
@@ -528,9 +636,9 @@ func (d *DB) PruneSessions(ctx context.Context) error {
 
 // ===== API Keys =====
 
-func (d *DB) ListApiKeys(ctx context.Context) ([]ApiKey, error) {
-	query := `SELECT id, name, key_prefix, created_at, last_used_at FROM api_keys ORDER BY created_at DESC`
-	rows, err := d.Pool.Query(ctx, query)
+func (d *DB) ListApiKeys(ctx context.Context, userID string) ([]ApiKey, error) {
+	query := `SELECT id, user_id, name, key_prefix, created_at, last_used_at FROM api_keys WHERE user_id = $1 ORDER BY created_at DESC`
+	rows, err := d.Pool.Query(ctx, query, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -539,32 +647,33 @@ func (d *DB) ListApiKeys(ctx context.Context) ([]ApiKey, error) {
 	var keys []ApiKey
 	for rows.Next() {
 		var k ApiKey
-		if err := rows.Scan(&k.ID, &k.Name, &k.KeyPrefix, &k.CreatedAt, &k.LastUsedAt); err != nil {
+		if err := rows.Scan(&k.ID, &k.UserID, &k.Name, &k.KeyPrefix, &k.CreatedAt, &k.LastUsedAt); err != nil {
 			return nil, err
 		}
 		keys = append(keys, k)
 	}
-	return keys, nil
+	return keys, rows.Err()
 }
 
-func (d *DB) CreateApiKey(ctx context.Context, id, name, keyHash, keyPrefix string) (*ApiKey, error) {
+func (d *DB) CreateApiKey(ctx context.Context, userID, id, name, keyHash, keyPrefix string) (*ApiKey, error) {
 	query := `
-    INSERT INTO api_keys (id, name, key_hash, key_prefix, created_at)
-    VALUES ($1, $2, $3, $4, now())
-    RETURNING id, name, key_prefix, created_at
+    INSERT INTO api_keys (id, user_id, name, key_hash, key_prefix, created_at)
+    VALUES ($1, $2, $3, $4, $5, now())
+    RETURNING id, user_id, name, key_prefix, created_at
 	`
 	var k ApiKey
-	err := d.Pool.QueryRow(ctx, query, id, name, keyHash, keyPrefix).Scan(&k.ID, &k.Name, &k.KeyPrefix, &k.CreatedAt)
+	err := d.Pool.QueryRow(ctx, query, id, userID, name, keyHash, keyPrefix).Scan(&k.ID, &k.UserID, &k.Name, &k.KeyPrefix, &k.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
 	return &k, nil
 }
 
+// VerifyApiKey finds the key with this hash (any account's); nil if none.
 func (d *DB) VerifyApiKey(ctx context.Context, keyHash string) (*ApiKey, error) {
-	query := `SELECT id, name, key_prefix, created_at, last_used_at FROM api_keys WHERE key_hash = $1`
+	query := `SELECT id, user_id, name, key_prefix, created_at, last_used_at FROM api_keys WHERE key_hash = $1`
 	var k ApiKey
-	err := d.Pool.QueryRow(ctx, query, keyHash).Scan(&k.ID, &k.Name, &k.KeyPrefix, &k.CreatedAt, &k.LastUsedAt)
+	err := d.Pool.QueryRow(ctx, query, keyHash).Scan(&k.ID, &k.UserID, &k.Name, &k.KeyPrefix, &k.CreatedAt, &k.LastUsedAt)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, nil
@@ -575,8 +684,8 @@ func (d *DB) VerifyApiKey(ctx context.Context, keyHash string) (*ApiKey, error) 
 	return &k, nil
 }
 
-func (d *DB) DeleteApiKey(ctx context.Context, id string) error {
-	ct, err := d.Pool.Exec(ctx, "DELETE FROM api_keys WHERE id = $1", id)
+func (d *DB) DeleteApiKey(ctx context.Context, userID, id string) error {
+	ct, err := d.Pool.Exec(ctx, "DELETE FROM api_keys WHERE user_id = $1 AND id = $2", userID, id)
 	if err != nil {
 		return err
 	}
@@ -586,8 +695,8 @@ func (d *DB) DeleteApiKey(ctx context.Context, id string) error {
 	return nil
 }
 
-func (d *DB) Health(ctx context.Context) (modelsCount int, providersCount int, err error) {
-	_ = d.Pool.QueryRow(ctx, "SELECT COUNT(*)::int FROM models").Scan(&modelsCount)
-	_ = d.Pool.QueryRow(ctx, "SELECT COUNT(*)::int FROM providers").Scan(&providersCount)
-	return modelsCount, providersCount, nil
+// Health counts the account's models.
+func (d *DB) Health(ctx context.Context, userID string) (modelsCount int, err error) {
+	err = d.Pool.QueryRow(ctx, "SELECT COUNT(*)::int FROM models WHERE user_id = $1", userID).Scan(&modelsCount)
+	return modelsCount, err
 }

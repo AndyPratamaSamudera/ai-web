@@ -69,62 +69,17 @@ func DetectCapability(messages []adapter.ChatMessage) (capability string, reason
 	return "text", "General text"
 }
 
-// ResolveAutoModel returns the best usable model for a capability.
-func ResolveAutoModel(ctx context.Context, database *db.DB, capability string) (*db.Model, error) {
-	models, err := ResolveCandidates(ctx, database, capability, "")
-	if err != nil || len(models) == 0 {
-		return nil, err
-	}
-	return &models[0], nil
-}
-
-// ResolveCandidates returns every usable model (Base URL + API key) ordered
-// by how well it fits: preferredID first, then models supporting the
-// capability, then text models, then the rest. Models that recently failed
-// (rate limit, outage) are moved to the back, so callers can walk the list
-// and fall back to the next model when one fails.
-func ResolveCandidates(ctx context.Context, database *db.DB, capability, preferredID string) ([]db.Model, error) {
-	models, err := loadUsableModels(ctx, database)
+// ResolveCandidates returns every usable model of the account (Base URL +
+// API key) ordered by how well it fits: preferredID first, then models
+// supporting the capability, then text models, then the rest. Models that
+// recently failed (rate limit, outage) are moved to the back, so callers can
+// walk the list and fall back to the next model when one fails.
+func ResolveCandidates(ctx context.Context, database *db.DB, userID, capability, preferredID string) ([]db.Model, error) {
+	models, err := database.UsableModels(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
 	return RankCandidates(models, capability, preferredID, time.Now()), nil
-}
-
-func loadUsableModels(ctx context.Context, database *db.DB) ([]db.Model, error) {
-	query := `
-    SELECT m.id, m.name, m.vendor, m.capabilities, m.priority,
-           COALESCE(m.description, ''), COALESCE(m.color, '#6b7280'),
-           COALESCE(m.api_format, 'openai'), COALESCE(m.base_url, ''),
-           COALESCE(m.api_key, ''), m.api_model,
-           (m.api_key IS NOT NULL AND m.api_key <> '') AS has_key,
-           p.name AS provider_name, m.created_at
-      FROM models m
-      LEFT JOIN providers p ON p.id = m.provider_id
-     WHERE (m.base_url IS NOT NULL AND m.base_url <> '')
-       AND ((m.api_key IS NOT NULL AND m.api_key <> '') OR m.api_format = 'local')
-     ORDER BY m.priority ASC, array_length(m.capabilities, 1) ASC
-	`
-	rows, err := database.Pool.Query(ctx, query)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var models []db.Model
-	for rows.Next() {
-		var m db.Model
-		err := rows.Scan(
-			&m.ID, &m.Name, &m.Vendor, &m.Capabilities, &m.Priority,
-			&m.Description, &m.Color, &m.ApiFormat, &m.BaseURL,
-			&m.ApiKey, &m.ApiModel, &m.HasKey, &m.ProviderName, &m.CreatedAt,
-		)
-		if err != nil {
-			return nil, err
-		}
-		models = append(models, m)
-	}
-	return models, rows.Err()
 }
 
 // HasCapability reports whether a model lists the capability (case-insensitive).
@@ -178,7 +133,7 @@ func RankCandidates(models []db.Model, capability, preferredID string, now time.
 	out := make([]db.Model, len(models))
 	copy(out, models)
 	sort.SliceStable(out, func(i, j int) bool {
-		ci, cj := InCooldown(out[i].ID, now), InCooldown(out[j].ID, now)
+		ci, cj := InCooldown(Key(out[i]), now), InCooldown(Key(out[j]), now)
 		if ci != cj {
 			return !ci // healthy models first
 		}
@@ -189,6 +144,10 @@ func RankCandidates(models []db.Model, capability, preferredID string, now time.
 
 // ===== Cooldown for failing models =====
 
+// Key names a model in the cooldown list: model IDs are only unique within
+// an account, and one account's rate limit says nothing about another's keys.
+func Key(m db.Model) string { return m.UserID + "/" + m.ID }
+
 var (
 	cooldownMu    sync.Mutex
 	cooldownUntil = map[string]time.Time{}
@@ -196,28 +155,28 @@ var (
 
 // MarkFailed puts a model in cooldown so the next requests try other models
 // first instead of waiting on a provider that is rate limited or down.
-func MarkFailed(modelID string, d time.Duration) {
+func MarkFailed(key string, d time.Duration) {
 	cooldownMu.Lock()
 	defer cooldownMu.Unlock()
-	cooldownUntil[modelID] = time.Now().Add(d)
+	cooldownUntil[key] = time.Now().Add(d)
 }
 
 // MarkHealthy clears a model's cooldown after a successful reply.
-func MarkHealthy(modelID string) {
+func MarkHealthy(key string) {
 	cooldownMu.Lock()
 	defer cooldownMu.Unlock()
-	delete(cooldownUntil, modelID)
+	delete(cooldownUntil, key)
 }
 
-func InCooldown(modelID string, now time.Time) bool {
+func InCooldown(key string, now time.Time) bool {
 	cooldownMu.Lock()
 	defer cooldownMu.Unlock()
-	until, ok := cooldownUntil[modelID]
+	until, ok := cooldownUntil[key]
 	if !ok {
 		return false
 	}
 	if now.After(until) {
-		delete(cooldownUntil, modelID)
+		delete(cooldownUntil, key)
 		return false
 	}
 	return true

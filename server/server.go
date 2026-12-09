@@ -7,7 +7,9 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -28,6 +30,7 @@ type Server struct {
 	staticFS      fs.FS
 	reloadClients map[chan struct{}]bool
 	reloadMu      sync.Mutex
+	authLimit     *limiter
 }
 
 func New(cfg *config.Config, database *db.DB, staticFS fs.FS) *Server {
@@ -36,6 +39,7 @@ func New(cfg *config.Config, database *db.DB, staticFS fs.FS) *Server {
 		database:      database,
 		staticFS:      staticFS,
 		reloadClients: make(map[chan struct{}]bool),
+		authLimit:     newLimiter(10, 10*time.Minute),
 	}
 	s.startDevWatcher()
 	return s
@@ -46,6 +50,8 @@ func (s *Server) Routes() http.Handler {
 
 	// API routes
 	mux.HandleFunc("/api/login", s.handleLogin)
+	mux.HandleFunc("/api/register", s.handleRegister)
+	mux.HandleFunc("/api/auth-config", s.handleAuthConfig)
 	mux.HandleFunc("/api/logout", s.handleLogout)
 	mux.HandleFunc("/api/me", s.withAuth(s.handleMe))
 	mux.HandleFunc("/api/health", s.withAuth(s.handleHealth))
@@ -104,6 +110,40 @@ func getAuthCtx(r *http.Request) *auth.AuthContext {
 	return nil
 }
 
+// userOf is the account the request acts for (signed in, or by API key).
+func userOf(r *http.Request) string { return getAuthCtx(r).UserID }
+
+func (s *Server) isOwner(r *http.Request) bool { return userOf(r) == s.cfg.AuthUsername }
+
+// providerCtx is the context to call AI providers with: other accounts may
+// only reach public addresses, so their Base URL cannot reach this server's
+// own network. The owner may use local models (Ollama, the local AI box).
+func (s *Server) providerCtx(r *http.Request) context.Context {
+	if s.isOwner(r) {
+		return r.Context()
+	}
+	return adapter.PublicOnly(r.Context())
+}
+
+// checkBaseURL refuses, for accounts other than the owner, a Base URL that is
+// not http(s) or names a local host. Hostnames resolving to private addresses
+// are refused later, when the model is called.
+func (s *Server) checkBaseURL(r *http.Request, raw string) string {
+	if s.isOwner(r) {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return "Base URL must start with http:// or https://"
+	}
+	host := strings.ToLower(u.Hostname())
+	if ip := net.ParseIP(host); (ip != nil && !adapter.IsPublicIP(ip)) || host == "localhost" || strings.HasSuffix(host, ".localhost") ||
+		strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") || !strings.Contains(host, ".") && ip == nil {
+		return "Base URL must be a public address; local and private network addresses are only allowed for the server owner"
+	}
+	return ""
+}
+
 // ===== Handlers: Auth =====
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -121,12 +161,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	username := strings.ToLower(strings.TrimSpace(req.Username))
-	if username != s.cfg.AuthUsername {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid username or password"})
+	if !s.authLimit.allow(clientIP(r)) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "Too many attempts. Try again in a few minutes."})
 		return
 	}
 
+	username := auth.NormalizeUsername(req.Username)
 	u, err := s.database.GetUser(r.Context(), username)
 	if err != nil || u == nil || !auth.VerifyPassword(req.Password, u.PasswordHash) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid username or password"})
@@ -141,6 +181,66 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	auth.SetSessionCookie(w, token, s.cfg.SessionTTLHours*3600, s.cfg.CookieSecure)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "user": username})
+}
+
+// handleAuthConfig tells the sign-in page whether it may offer sign-up.
+func (s *Server) handleAuthConfig(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"registration": s.cfg.AllowRegistration})
+}
+
+// handleRegister creates an account and signs it in. A new account starts
+// empty: it adds its own models (with its own API keys) in the Models menu.
+func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+		return
+	}
+	if !s.cfg.AllowRegistration {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Sign-up is closed on this server"})
+		return
+	}
+	if !s.authLimit.allow(clientIP(r)) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "Too many attempts. Try again in a few minutes."})
+		return
+	}
+
+	var req struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid data format"})
+		return
+	}
+	username := auth.NormalizeUsername(req.Username)
+	if msg := auth.CheckNewAccount(username, req.Password); msg != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
+		return
+	}
+
+	hash, err := auth.HashPassword(req.Password)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to create account"})
+		return
+	}
+	created, err := s.database.CreateUser(r.Context(), username, hash)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to create account"})
+		return
+	}
+	if !created {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "That username is taken"})
+		return
+	}
+	log.Printf("auth: new account %q", username)
+
+	token, _, err := auth.CreateSession(r.Context(), s.database, username, s.cfg.SessionTTLHours)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Account created, but signing in failed. Sign in again."})
+		return
+	}
+	auth.SetSessionCookie(w, token, s.cfg.SessionTTLHours*3600, s.cfg.CookieSecure)
+	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "user": username})
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -161,13 +261,14 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	authCtx := getAuthCtx(r)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user":      authCtx.UserID,
+		"owner":     authCtx.UserID == s.cfg.AuthUsername,
 		"apiKey":    authCtx.ApiKeyName,
 		"publicUrl": s.cfg.PublicURL,
 	})
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	mCount, pCount, err := s.database.Health(r.Context())
+	mCount, err := s.database.Health(r.Context(), userOf(r))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 		return
@@ -180,15 +281,11 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ok": true,
-		"database": map[string]any{
-			"connected": true,
-			"models":    mCount,
-			"providers": pCount,
-			"url":       cleanURL,
-		},
-	})
+	database := map[string]any{"connected": true, "models": mCount}
+	if s.isOwner(r) {
+		database["url"] = cleanURL
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "database": database})
 }
 
 // ===== Handlers: Models =====
@@ -196,7 +293,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		models, err := s.database.ListModels(r.Context())
+		models, err := s.database.ListModels(r.Context(), userOf(r))
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
@@ -243,6 +340,10 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "The name or ID 'auto' is reserved for Auto-Routing"})
 			return
 		}
+		if msg := s.checkBaseURL(r, baseURL); msg != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
+			return
+		}
 
 		caps := req.Capabilities
 		if len(caps) == 0 {
@@ -265,6 +366,7 @@ func (s *Server) handleModels(w http.ResponseWriter, r *http.Request) {
 		}
 
 		m := &db.Model{
+			UserID:       userOf(r),
 			ID:           id,
 			Name:         name,
 			Vendor:       vendor,
@@ -320,7 +422,7 @@ func (s *Server) handleModelTest(w http.ResponseWriter, r *http.Request) {
 	apiModel := strings.TrimSpace(req.ApiModel)
 
 	if apiKey == "" && req.ID != "" {
-		if cur, _ := s.database.GetModel(r.Context(), req.ID); cur != nil {
+		if cur, _ := s.database.GetModel(r.Context(), userOf(r), req.ID); cur != nil {
 			apiKey = cur.ApiKey
 			if baseURL == "" {
 				baseURL = cur.BaseURL
@@ -345,8 +447,12 @@ func (s *Server) handleModelTest(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "API key is required"})
 		return
 	}
+	if msg := s.checkBaseURL(r, baseURL); msg != "" {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": msg})
+		return
+	}
 
-	sample, err := adapter.TestModel(r.Context(), apiFormat, baseURL, apiKey, apiModel)
+	sample, err := adapter.TestModel(s.providerCtx(r), apiFormat, baseURL, apiKey, apiModel)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
 		return
@@ -356,7 +462,7 @@ func (s *Server) handleModelTest(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "sample": sample})
 		return
 	}
-	call, err := adapter.TestTools(r.Context(), apiFormat, baseURL, apiKey, apiModel)
+	call, err := adapter.TestTools(s.providerCtx(r), apiFormat, baseURL, apiKey, apiModel)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "sample": sample, "error": "Tool calling failed: " + err.Error()})
 		return
@@ -392,7 +498,7 @@ func (s *Server) handleModelItem(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		current, err := s.database.GetModel(r.Context(), id)
+		current, err := s.database.GetModel(r.Context(), userOf(r), id)
 		if err != nil || current == nil {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Model not found"})
 			return
@@ -460,7 +566,13 @@ func (s *Server) handleModelItem(w http.ResponseWriter, r *http.Request) {
 			apiModel = req.ApiModel
 		}
 
+		if msg := s.checkBaseURL(r, baseURL); msg != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
+			return
+		}
+
 		updatedModel := &db.Model{
+			UserID:       userOf(r),
 			ID:           newID,
 			Name:         name,
 			Vendor:       vendor,
@@ -474,7 +586,7 @@ func (s *Server) handleModelItem(w http.ResponseWriter, r *http.Request) {
 			ApiModel:     apiModel,
 		}
 
-		if err := s.database.UpdateModel(r.Context(), id, updatedModel); err != nil {
+		if err := s.database.UpdateModel(r.Context(), current.ID, updatedModel); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
@@ -483,7 +595,7 @@ func (s *Server) handleModelItem(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, updatedModel)
 
 	case http.MethodDelete:
-		if err := s.database.DeleteModel(r.Context(), id); err != nil {
+		if err := s.database.DeleteModel(r.Context(), userOf(r), id); err != nil {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Model not found"})
 			return
 		}
@@ -499,7 +611,7 @@ func (s *Server) handleModelItem(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleChats(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		chats, err := s.database.ListChats(r.Context())
+		chats, err := s.database.ListChats(r.Context(), userOf(r))
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
@@ -528,7 +640,7 @@ func (s *Server) handleChats(w http.ResponseWriter, r *http.Request) {
 			title = title[:200]
 		}
 
-		chat, err := s.database.UpsertChat(r.Context(), id, title)
+		chat, err := s.database.UpsertChat(r.Context(), userOf(r), id, title)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
@@ -584,7 +696,7 @@ func (s *Server) handleChatRouting(w http.ResponseWriter, r *http.Request) {
 		if chatTitle == "" {
 			chatTitle = "New conversation"
 		}
-		_, _ = s.database.UpsertChat(r.Context(), chatID, chatTitle)
+		_, _ = s.database.UpsertChat(r.Context(), userOf(r), chatID, chatTitle)
 
 		var items []msgItem
 		if len(payload.Messages) > 0 {
@@ -603,7 +715,7 @@ func (s *Server) handleChatRouting(w http.ResponseWriter, r *http.Request) {
 			if item.Role != "user" && item.Role != "assistant" {
 				continue
 			}
-			m, err := s.database.CreateMessage(r.Context(), chatID, item.Role, item.Text, item.Model, item.Files)
+			m, err := s.database.CreateMessage(r.Context(), userOf(r), chatID, item.Role, item.Text, item.Model, item.Files)
 			if err == nil && m != nil {
 				inserted = append(inserted, *m)
 			}
@@ -619,7 +731,7 @@ func (s *Server) handleChatRouting(w http.ResponseWriter, r *http.Request) {
 	// /api/chats/:id
 	switch r.Method {
 	case http.MethodGet:
-		detail, err := s.database.GetChatDetail(r.Context(), chatID)
+		detail, err := s.database.GetChatDetail(r.Context(), userOf(r), chatID)
 		if err != nil || detail == nil {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Chat not found"})
 			return
@@ -638,7 +750,7 @@ func (s *Server) handleChatRouting(w http.ResponseWriter, r *http.Request) {
 		if len(title) > 200 {
 			title = title[:200]
 		}
-		c, err := s.database.UpdateChatTitle(r.Context(), chatID, title)
+		c, err := s.database.UpdateChatTitle(r.Context(), userOf(r), chatID, title)
 		if err != nil || c == nil {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Chat not found"})
 			return
@@ -646,7 +758,7 @@ func (s *Server) handleChatRouting(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, c)
 
 	case http.MethodDelete:
-		if err := s.database.DeleteChat(r.Context(), chatID); err != nil {
+		if err := s.database.DeleteChat(r.Context(), userOf(r), chatID); err != nil {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Chat not found"})
 			return
 		}
@@ -662,7 +774,7 @@ func (s *Server) handleChatRouting(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleApiKeys(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		keys, err := s.database.ListApiKeys(r.Context())
+		keys, err := s.database.ListApiKeys(r.Context(), userOf(r))
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
@@ -678,7 +790,7 @@ func (s *Server) handleApiKeys(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
 
-		k, rawKey, err := auth.CreateApiKey(r.Context(), s.database, req.Name)
+		k, rawKey, err := auth.CreateApiKey(r.Context(), s.database, userOf(r), req.Name)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
@@ -705,7 +817,7 @@ func (s *Server) handleApiKeyItem(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.Method == http.MethodDelete {
-		if err := s.database.DeleteApiKey(r.Context(), id); err != nil {
+		if err := s.database.DeleteApiKey(r.Context(), userOf(r), id); err != nil {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "API key not found"})
 			return
 		}
@@ -772,7 +884,7 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 
 		newMessages = req.Messages
 		var history []adapter.ChatMessage
-		if detail, err := s.database.GetChatDetail(r.Context(), convID); err == nil && detail != nil {
+		if detail, err := s.database.GetChatDetail(r.Context(), userOf(r), convID); err == nil && detail != nil {
 			convTitle = detail.Title
 			for _, m := range detail.Messages {
 				if (m.Role == "user" || m.Role == "assistant") && strings.TrimSpace(m.Text) != "" {
@@ -801,7 +913,7 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 	if autoRouted {
 		modelID = ""
 	} else {
-		m, err := s.database.GetModel(r.Context(), modelID)
+		m, err := s.database.GetModel(r.Context(), userOf(r), modelID)
 		if err != nil || m == nil {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": fmt.Sprintf("Model '%s' not found", modelID)})
 			return
@@ -814,7 +926,7 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		}
 		modelID = m.ID // the request may name the model by display name
 	}
-	candidates, err := router.ResolveCandidates(r.Context(), s.database, capability, modelID)
+	candidates, err := router.ResolveCandidates(r.Context(), s.database, userOf(r), capability, modelID)
 	if err != nil || len(candidates) == 0 {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{
 			"error": "No active model with a Base URL and API key in the database",
@@ -880,7 +992,7 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		}
 
 		streamed := false
-		err := adapter.StreamChat(r.Context(), adapter.StreamParams{
+		err := adapter.StreamChat(s.providerCtx(r), adapter.StreamParams{
 			Format:      m.ApiFormat,
 			BaseURL:     m.BaseURL,
 			ApiKey:      m.ApiKey,
@@ -898,7 +1010,7 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 			err = fmt.Errorf("empty reply")
 		}
 		if err == nil {
-			router.MarkHealthy(m.ID)
+			router.MarkHealthy(router.Key(*m))
 			chosenModel, targetModelName = m, apiModel
 			break
 		}
@@ -906,7 +1018,7 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 			return // client went away
 		}
 		failures = append(failures, fmt.Sprintf("%s: %v", m.Name, err))
-		router.MarkFailed(m.ID, cooldownFor(err))
+		router.MarkFailed(router.Key(*m), cooldownFor(err))
 		log.Printf("chat: model %s failed (%v)", m.Name, err)
 		if streamed {
 			// Part of the answer already reached the client; switching models
@@ -931,7 +1043,7 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		doneData["reason"] = reason
 	}
 	if persist {
-		if err := s.saveConversationTurn(convID, convTitle, newMessages, fullContent.String(), chosenModel.Name); err != nil {
+		if err := s.saveConversationTurn(userOf(r), convID, convTitle, newMessages, fullContent.String(), chosenModel.Name); err != nil {
 			doneData["saveError"] = err.Error()
 		}
 		doneData["conversationId"] = convID
@@ -959,23 +1071,23 @@ func cooldownFor(err error) time.Duration {
 // saveConversationTurn stores the new user message(s) and the assistant reply.
 // It uses its own context so the turn is still saved if the client disconnects
 // right after the stream ends.
-func (s *Server) saveConversationTurn(convID, title string, userMsgs []adapter.ChatMessage, reply, modelName string) error {
+func (s *Server) saveConversationTurn(userID, convID, title string, userMsgs []adapter.ChatMessage, reply, modelName string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	if _, err := s.database.UpsertChat(ctx, convID, title); err != nil {
+	if _, err := s.database.UpsertChat(ctx, userID, convID, title); err != nil {
 		return fmt.Errorf("failed to save conversation: %w", err)
 	}
 	for _, m := range userMsgs {
 		if m.Role != "user" && m.Role != "assistant" {
 			continue
 		}
-		if _, err := s.database.CreateMessage(ctx, convID, m.Role, m.Content, nil, nil); err != nil {
+		if _, err := s.database.CreateMessage(ctx, userID, convID, m.Role, m.Content, nil, nil); err != nil {
 			return fmt.Errorf("failed to save message: %w", err)
 		}
 	}
 	model := modelName
-	if _, err := s.database.CreateMessage(ctx, convID, "assistant", reply, &model, nil); err != nil {
+	if _, err := s.database.CreateMessage(ctx, userID, convID, "assistant", reply, &model, nil); err != nil {
 		return fmt.Errorf("failed to save reply: %w", err)
 	}
 	return nil

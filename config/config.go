@@ -22,20 +22,25 @@ type Config struct {
 	// back to the model, so long-lived API conversations do not grow the prompt
 	// without bound (and hit provider tokens-per-minute limits).
 	HistoryLimit int
+	// AllowRegistration lets anyone create an account on the sign-in page
+	// (ALLOW_REGISTRATION, default on). Each account has its own models, chats
+	// and API keys; nobody else's models or keys are ever used for it.
+	AllowRegistration bool
 }
 
 func Load() *Config {
 	loadEnvFile()
 
 	cfg := &Config{
-		DatabaseURL:     getEnv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/ai"),
-		Port:            getEnv("PORT", "3000"),
-		AuthUsername:    strings.ToLower(strings.TrimSpace(getEnv("AUTH_USERNAME", "admin"))),
-		AuthPassword:    getEnv("AUTH_PASSWORD", ""),
-		SessionTTLHours: 168,
-		CookieSecure:    getEnv("COOKIE_SECURE", "0") == "1",
-		DevMode:         getEnv("DEV", "1") == "1" || getEnv("DEV_MODE", "true") == "true",
-		HistoryLimit:    20,
+		DatabaseURL:       getEnv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/ai"),
+		Port:              getEnv("PORT", "3000"),
+		AuthUsername:      strings.ToLower(strings.TrimSpace(getEnv("AUTH_USERNAME", "admin"))),
+		AuthPassword:      getEnv("AUTH_PASSWORD", ""),
+		SessionTTLHours:   168,
+		CookieSecure:      getEnv("COOKIE_SECURE", "0") == "1",
+		DevMode:           getEnv("DEV", "1") == "1" || getEnv("DEV_MODE", "true") == "true",
+		HistoryLimit:      20,
+		AllowRegistration: getEnv("ALLOW_REGISTRATION", "1") != "0",
 	}
 
 	if limitStr := os.Getenv("CHAT_HISTORY_LIMIT"); limitStr != "" {

@@ -189,7 +189,7 @@ func streamLocal(ctx context.Context, p StreamParams) error {
 		req.Header.Set("Authorization", "Bearer "+key)
 	}
 
-	res, err := sharedClient.Do(req)
+	res, err := doRequest(req)
 	if err != nil {
 		return err
 	}

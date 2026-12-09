@@ -193,6 +193,7 @@ document.addEventListener('DOMContentLoaded', () => {
       .then((res) => (res.ok ? res.json() : null))
       .then((me) => {
         if (me && me.publicUrl) renderCurlSnippet(me.publicUrl);
+        if (me && me.user) document.getElementById('accountName').textContent = me.user;
       })
       .catch(() => {});
 
@@ -356,7 +357,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderModelCards() {
     modelCardsContainer.innerHTML = '';
     if (models.length === 0) {
-      modelCardsContainer.innerHTML = `<div style="text-align:center; padding:16px; color:var(--text-dim); font-size:11.5px;">No models yet. Click "+ Add Model" to create one.</div>`;
+      modelCardsContainer.innerHTML = `<div style="text-align:center; padding:16px; color:var(--text-dim); font-size:11.5px;">No models yet. Click "+ Add Model" and connect a provider with your own API key (OpenAI, Anthropic, Gemini, Groq, OpenRouter, …).</div>`;
       return;
     }
 

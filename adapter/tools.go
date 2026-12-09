@@ -119,7 +119,7 @@ func Complete(ctx context.Context, p CompletionParams) ([]byte, error) {
 		}
 	}
 
-	res, err := sharedClient.Do(req)
+	res, err := doRequest(req)
 	if err != nil {
 		return nil, err
 	}

@@ -105,7 +105,7 @@ func streamOpenAI(ctx context.Context, p StreamParams) error {
 	req.Header.Set("Accept", "text/event-stream")
 	req.Header.Set("User-Agent", "ai-web/1.0")
 
-	res, err := sharedClient.Do(req)
+	res, err := doRequest(req)
 	if err != nil {
 		return err
 	}

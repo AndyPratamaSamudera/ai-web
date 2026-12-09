@@ -38,8 +38,15 @@ func main() {
 		log.Fatalf("[fatal] Owner authentication error: %v", err)
 	}
 
+	if err := database.MigrateToAccounts(context.Background(), cfg.AuthUsername); err != nil {
+		log.Fatalf("[fatal] Moving existing data to the owner account failed: %v", err)
+	}
+	if err := database.CreateIndexes(context.Background()); err != nil {
+		log.Fatalf("[fatal] Creating indexes failed: %v", err)
+	}
+
 	_ = database.PruneSessions(context.Background())
-	fmt.Printf("[auth] Owner user '%s' ready\n", cfg.AuthUsername)
+	fmt.Printf("[auth] Owner user '%s' ready (sign-up %s)\n", cfg.AuthUsername, map[bool]string{true: "open", false: "closed"}[cfg.AllowRegistration])
 
 	srv := server.New(cfg, database, staticFS)
 

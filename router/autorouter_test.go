@@ -36,8 +36,8 @@ func TestRankCandidatesFallbackOrder(t *testing.T) {
 	}
 
 	// Preferred model goes first; a rate-limited model goes last.
-	MarkFailed("a", time.Minute)
-	defer MarkHealthy("a")
+	MarkFailed(Key(models[0]), time.Minute)
+	defer MarkHealthy(Key(models[0]))
 	got = ids(RankCandidates(models, "text", "d", now))
 	want = []string{"d", "b", "c", "a"}
 	for i := range want {
@@ -47,7 +47,7 @@ func TestRankCandidatesFallbackOrder(t *testing.T) {
 	}
 
 	// Cooldown expires.
-	if InCooldown("a", now.Add(2*time.Minute)) {
+	if InCooldown(Key(models[0]), now.Add(2*time.Minute)) {
 		t.Fatal("cooldown should have expired")
 	}
 }

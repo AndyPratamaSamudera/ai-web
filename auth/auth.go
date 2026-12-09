@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -22,6 +23,27 @@ type AuthContext struct {
 	UserID     string
 	IsApiKey   bool
 	ApiKeyName string
+}
+
+var usernameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{2,31}$`)
+
+// NormalizeUsername lowercases and trims a username typed at sign-in or sign-up.
+func NormalizeUsername(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// CheckNewAccount says what is wrong with a username and password chosen at
+// sign-up, or "" when both are fine. The username must be normalized.
+func CheckNewAccount(username, password string) string {
+	switch {
+	case !usernameRe.MatchString(username):
+		return "Username: 3 to 32 characters, lowercase letters, digits, dot, dash or underscore, starting with a letter or digit"
+	case len(password) < 8:
+		return "Password: at least 8 characters"
+	case len(password) > 200:
+		return "Password: at most 200 characters"
+	case strings.EqualFold(password, username):
+		return "Password must not be the same as the username"
+	}
+	return ""
 }
 
 func HashPassword(plain string) (string, error) {
@@ -114,7 +136,8 @@ func HashApiKey(rawKey string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func CreateApiKey(ctx context.Context, database *db.DB, name string) (*db.ApiKey, string, error) {
+// CreateApiKey makes an API key that acts for the account userID.
+func CreateApiKey(ctx context.Context, database *db.DB, userID, name string) (*db.ApiKey, string, error) {
 	idBytes := make([]byte, 8)
 	_, _ = rand.Read(idBytes)
 	id := "key_" + hex.EncodeToString(idBytes)
@@ -134,7 +157,7 @@ func CreateApiKey(ctx context.Context, database *db.DB, name string) (*db.ApiKey
 		cleanName = cleanName[:120]
 	}
 
-	k, err := database.CreateApiKey(ctx, id, cleanName, keyHash, keyPrefix)
+	k, err := database.CreateApiKey(ctx, userID, id, cleanName, keyHash, keyPrefix)
 	if err != nil {
 		return nil, "", err
 	}
@@ -175,7 +198,7 @@ func Authenticate(ctx context.Context, database *db.DB, r *http.Request, ttlHour
 		}
 		if k != nil {
 			return &AuthContext{
-				UserID:     "api-key",
+				UserID:     k.UserID,
 				IsApiKey:   true,
 				ApiKeyName: k.Name,
 			}, nil

@@ -14,6 +14,7 @@
       <div class="login-header">
         <img class="login-logo" src="img/logo.svg" alt="" width="44" height="44" />
         <h1 class="login-title">AI Web</h1>
+        <p class="login-subtitle" id="formSubtitle">Sign in to your account</p>
       </div>
 
       <form id="loginForm" class="login-form" autocomplete="on">
@@ -28,12 +29,21 @@
             <input type="password" id="password" name="password" autocomplete="current-password" placeholder="••••••••" required />
             <button type="button" id="togglePass" class="toggle-pass" aria-label="Show password" tabindex="-1">show</button>
           </div>
+          <p class="field-hint" id="passwordHint" hidden>At least 8 characters.</p>
         </div>
 
         <div id="loginError" class="login-error" hidden></div>
 
         <button type="submit" id="submitBtn" class="btn-submit">Sign In</button>
       </form>
+
+      <p class="login-footer" id="switchRow" hidden>
+        <span id="switchText">No account yet?</span>
+        <button type="button" class="link-btn" id="switchMode">Create one</button>
+      </p>
+      <p class="login-note" id="signupNote" hidden>
+        A new account starts empty. Add your own AI models and API keys in the Models menu; nobody else's are shared with you.
+      </p>
     </div>
   </main>
 
