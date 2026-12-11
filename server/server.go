@@ -445,6 +445,11 @@ func (s *Server) handleModelTest(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Like the chat path: an empty Provider Model Name means the Model ID.
+	if apiModel == "" {
+		apiModel = strings.TrimSpace(req.ID)
+	}
+
 	if baseURL == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "Base URL (endpoint) is required"})
 		return
