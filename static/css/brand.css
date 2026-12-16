@@ -1,0 +1,88 @@
+/* ==========================================================================
+   AI Web — brand layer shared by the landing, sign-in and chat pages.
+   Deep black with an indigo cast, one electric-blue light source, wide
+   heavy display type, pill buttons with an arrow disc. Dark only.
+   ========================================================================== */
+[hidden] { display: none !important; }
+
+:root {
+  color-scheme: dark;
+  --ink-0: #040509;           /* page */
+  --ink-1: #090a12;           /* panels */
+  --ink-2: #0e1019;           /* raised: cards, inputs */
+  --ink-3: #151826;           /* hover */
+  --hair: rgba(255, 255, 255, .07);
+  --hair-2: rgba(255, 255, 255, .12);
+  --hair-3: rgba(255, 255, 255, .2);
+
+  --fg: #eef0f7;
+  --fg-2: #a8adc2;
+  --fg-3: #6e7389;
+
+  --blue: #3d5afe;            /* electric blue: the one light source */
+  --blue-2: #5b74ff;
+  --blue-hi: #93a4ff;         /* blue used as text */
+  --blue-soft: rgba(61, 90, 254, .14);
+  --blue-line: rgba(91, 116, 255, .45);
+  --blue-glow: 0 0 0 1px rgba(91, 116, 255, .35), 0 10px 40px -8px rgba(61, 90, 254, .7);
+
+  --ok: #4ade80;
+  --bad: #f87171;
+
+  --display: "Archivo", "Arial Black", system-ui, sans-serif;
+  --sans: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+/* Pill buttons. .pill-arrow carries a round arrow disc on the right. */
+.pill {
+  display: inline-flex; align-items: center; gap: 10px;
+  height: 46px; padding: 0 8px 0 22px;
+  border-radius: 999px; border: 0; cursor: pointer;
+  font: 700 12.5px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase;
+  text-decoration: none; white-space: nowrap;
+  transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
+.pill:not(.pill-arrow) { padding: 0 22px; }
+.pill .disc {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  transition: transform .25s ease;
+}
+.pill .disc svg { width: 14px; height: 14px; }
+.pill:hover .disc { transform: rotate(45deg); }
+.pill-light { background: #f2f3f8; color: #0a0c16; }
+.pill-light .disc { background: var(--blue); color: #fff; }
+.pill-light:hover { box-shadow: 0 10px 30px -10px rgba(255, 255, 255, .35); }
+.pill-blue { background: linear-gradient(180deg, #4d68ff, #2f48e8); color: #fff; box-shadow: var(--blue-glow); }
+.pill-blue .disc { background: #fff; color: var(--blue); }
+.pill-blue:hover { box-shadow: 0 0 0 1px rgba(147, 164, 255, .6), 0 14px 50px -8px rgba(61, 90, 254, .85); }
+.pill-ghost { background: rgba(255, 255, 255, .04); color: var(--fg); box-shadow: inset 0 0 0 1px var(--hair-2); }
+.pill-ghost:hover { background: rgba(255, 255, 255, .08); }
+.pill:focus-visible { outline: 2px solid var(--blue-hi); outline-offset: 3px; }
+
+/* "( LABEL )" eyebrow with a blue dot */
+.tag-label { display: inline-flex; align-items: center; gap: 10px; font: 600 13px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--fg); }
+.tag-label::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 12px var(--blue); }
+
+/* Glass chip */
+.glass {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 8px 16px 8px 8px; border-radius: 999px;
+  background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px var(--hair-2);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  font: 500 13.5px/1 var(--sans); color: var(--fg);
+}
+.glass .disc { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px var(--hair-2); }
+.glass .disc svg { width: 14px; height: 14px; }
+
+.live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--blue-2); box-shadow: 0 0 0 0 rgba(91, 116, 255, .7); animation: live 2s ease-out infinite; }
+@keyframes live { 70% { box-shadow: 0 0 0 8px rgba(91, 116, 255, 0); } 100% { box-shadow: 0 0 0 0 rgba(91, 116, 255, 0); } }
+
+/* The AI core (canvas drawn by js/orb.js) */
+.orb { position: relative; display: block; }
+.orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot { animation: none; }
+  .pill, .pill .disc { transition: none; }
+}

@@ -1156,14 +1156,23 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 	}
 
 	isPublic := reqPath == "/login.html" ||
+		reqPath == "/welcome.html" ||
 		strings.HasPrefix(reqPath, "/css/login.css") ||
+		strings.HasPrefix(reqPath, "/css/brand.css") ||
+		strings.HasPrefix(reqPath, "/css/welcome.css") ||
 		strings.HasPrefix(reqPath, "/js/login.js") ||
+		strings.HasPrefix(reqPath, "/js/orb.js") ||
 		strings.HasPrefix(reqPath, "/img/") ||
 		strings.HasPrefix(reqPath, "/favicon.ico")
 
 	if !isPublic && !isLoggedIn {
-		http.Redirect(w, r, "/login.html", http.StatusFound)
-		return
+		// Visitors who are not signed in see the landing page at "/";
+		// every other private path still goes to the sign-in page.
+		if reqPath != "/" {
+			http.Redirect(w, r, "/login.html", http.StatusFound)
+			return
+		}
+		reqPath = "/welcome.html"
 	}
 
 	if reqPath == "/" {

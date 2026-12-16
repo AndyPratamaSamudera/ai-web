@@ -166,13 +166,13 @@ document.addEventListener('DOMContentLoaded', () => {
     $('togglePass').style.color = isPass ? 'var(--text-main)' : 'var(--text-dim)';
   });
 
+  const wanted = location.hash.slice(1); // read before show() rewrites the URL
   show('signin');
   fetch('/api/auth-config')
     .then((res) => (res.ok ? res.json() : null))
     .then((cfg) => {
       if (!cfg) return;
       features = { registration: !!cfg.registration, passwordReset: !!cfg.passwordReset };
-      const wanted = location.hash.slice(1);
       show(wanted === 'signup' && features.registration ? 'signup'
         : wanted === 'forgot' && features.passwordReset ? 'forgot' : 'signin');
     })

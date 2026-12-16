@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AI Web</title>
   <link rel="icon" type="image/svg+xml" href="img/favicon.svg" />
+  <meta name="theme-color" content="#040509" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112..125,700..900&family=Manrope:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap" />
+  <link rel="stylesheet" href="css/brand.css" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -102,9 +107,9 @@
       <section class="chat-viewport" id="chatViewport">
         <!-- Welcome Screen -->
         <div class="welcome-screen" id="welcomeScreen">
-          <img class="welcome-logo" src="img/logo.svg" alt="" width="48" height="48" />
-          <div class="welcome-title">AI Web</div>
-          <div class="welcome-desc">High-performance, minimal, and unbuffered AI workspace.</div>
+          <div class="orb welcome-orb" aria-hidden="true" data-orb='{"r":0.3,"points":110,"embers":14}'></div>
+          <div class="welcome-title">What are we<br><span>working on?</span></div>
+          <div class="welcome-desc">Ask anything, attach a file, or pick a model. Replies stream as they are written.</div>
 
           <div class="quick-prompts">
             <button class="prompt-card" data-prompt="Write a clean modular service architecture in Go">
@@ -294,6 +299,7 @@
     </div>
   </div>
 
+  <script src="js/orb.js"></script>
   <script src="js/app.js"></script>
   <script>
     // Live Reload in dev mode

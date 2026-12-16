@@ -1,6 +1,6 @@
 # ai-web ⚡
 
-A self-hosted, ultra-lightweight, high-speed AI chat web app written in **Go**. It has a **minimal, futuristic** interface (obsidian void, hairline borders, zero text bloat, no icon clutter), zero-buffering streaming (SSE), and a very small server footprint (~15–50 MB RAM).
+A self-hosted, ultra-lightweight, high-speed AI chat web app written in **Go**. It has a **dark, electric-blue** interface (deep black, one glowing "AI core", wide display type, pill controls), a public landing page, zero-buffering streaming (SSE), and a very small server footprint (~15–50 MB RAM).
 
 ---
 
@@ -11,11 +11,12 @@ A self-hosted, ultra-lightweight, high-speed AI chat web app written in **Go**. 
   - Static files are served straight from disk (`static/`), so CSS, HTML, or JS edits show up immediately **without rebuilding or restarting**.
   - **Automatic live reload via SSE**: saving a file in `static/` reloads the browser automatically.
 - **Instant, zero buffering**: Server-Sent Events are sent through an unbuffered HTTP flusher (`X-Accel-Buffering: no` + `flusher.Flush()`), so tokens appear the moment they arrive.
-- **Minimal, futuristic design**:
-  - Thin 1px hairline borders with low opacity (`rgba(255, 255, 255, 0.05)`).
-  - Slim, elegant typography (`font-weight: 400` / `450`, no heavy bold text or oversized headings).
-  - Dark obsidian background (`#060709`) with an electric cyan accent (`#00e5ff`).
-  - No icon clutter.
+- **Dark, electric-blue design** (shared tokens in `static/css/brand.css`):
+  - Deep black with an indigo cast (`#040509`) and one light source: electric blue (`#3d5afe`).
+  - Wide, heavy display type (Archivo, expanded) for headlines; Manrope for UI text; JetBrains Mono for code, keys and logs.
+  - Pill buttons with a round arrow disc, glass chips and `( LABEL )` section markers.
+  - The "AI core": an original canvas animation (`static/js/orb.js`) of a dark sphere lit from inside, with a particle ring and drifting embers. It pauses off-screen and shows one still frame for reduced motion.
+  - Pages: `welcome.html` (landing, shown at `/` to visitors who are not signed in), `login.html` (split: AI core left, form right; fits one laptop screen), `index.html` (the chat).
   - Clean Markdown rendering with code blocks and one-click copy.
 - **Multiple provider formats**:
   - OpenAI-compatible (OpenAI, Groq, DeepSeek, OpenRouter, Ollama, etc.)

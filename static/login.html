@@ -6,10 +6,30 @@
   <meta name="robots" content="noindex" />
   <title>Sign In - AI Web</title>
   <link rel="icon" type="image/svg+xml" href="img/favicon.svg" />
+  <meta name="theme-color" content="#040509" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112..125,700..900&family=Manrope:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap" />
+  <link rel="stylesheet" href="css/brand.css" />
   <link rel="stylesheet" href="css/login.css" />
 </head>
 <body>
-  <main class="login-container">
+  <main class="login-split">
+    <aside class="login-aside">
+      <div class="orb login-orb" aria-hidden="true" data-orb='{"r":0.24,"cx":0.55,"cy":0.46}'></div>
+      <a class="aside-brand" href="/"><img src="img/logo.svg" alt="" width="24" height="24" /><span>AI WEB</span></a>
+      <div class="aside-copy">
+        <span class="tag-label">( Your workspace )</span>
+        <p class="aside-title">One chat.<br><span>Every model.</span></p>
+        <div class="aside-meta">
+          <span><i class="live-dot"></i>Streams as tokens arrive</span>
+          <span>OpenAI · Gemini · Anthropic · Local</span>
+        </div>
+      </div>
+    </aside>
+
+  <section class="login-container">
+    <a class="back-home" href="/">← Back to home</a>
     <div class="login-card">
       <div class="login-header">
         <img class="login-logo" src="img/logo.svg" alt="" width="44" height="44" />
@@ -59,8 +79,10 @@
         We send a code to your email to confirm it. A new account starts empty: add your own AI models and API keys in the Models menu; nobody else's are shared with you.
       </p>
     </div>
+  </section>
   </main>
 
+  <script src="js/orb.js"></script>
   <script src="js/login.js"></script>
   <script>
     // Live Reload in dev mode

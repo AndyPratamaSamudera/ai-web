@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#040509" />
+  <meta name="description" content="AI Web: a self-hosted AI chat in one Go binary. Every model, streamed the moment tokens arrive." />
+  <title>AI Web — one chat, every model</title>
+  <link rel="icon" type="image/svg+xml" href="img/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112..125,700..900&family=Manrope:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap" />
+  <link rel="stylesheet" href="css/brand.css" />
+  <link rel="stylesheet" href="css/welcome.css" />
+</head>
+<body>
+  <div class="page">
+    <!-- ===== Hero screen ===== -->
+    <section class="screen" id="top">
+      <div class="orb screen-orb" data-orb='{"r":0.2,"cx":0.52,"cy":0.5}' aria-hidden="true"></div>
+      <div class="screen-ghost" aria-hidden="true">AI THAT<br>STREAMS</div>
+
+      <header class="nav">
+        <nav class="nav-links" aria-label="Sections">
+          <a href="#features">Features</a>
+          <a href="#models">Models</a>
+          <a href="#api">API</a>
+          <a href="#private">Private</a>
+        </nav>
+        <a class="nav-brand" href="#top" aria-label="AI Web home"><img src="img/logo.svg" alt="" width="26" height="26" /><span>AI WEB</span></a>
+        <div class="nav-actions">
+          <a class="nav-signin" href="/login.html">Sign in</a>
+          <a class="pill pill-blue pill-arrow" href="/login.html#signup">Get started<span class="disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></span></a>
+        </div>
+      </header>
+
+      <div class="hero">
+        <div class="hero-left">
+          <span class="glass"><span class="disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>Zero buffering</span>
+          <p class="hero-note">A self-hosted AI chat in one Go binary. Every model you use, streamed the moment its tokens arrive.</p>
+        </div>
+
+        <h1 class="hero-title"><span>One chat.</span><span>Every model.</span><small>(GO · SSE)</small></h1>
+
+        <div class="hero-avail"><span>Self-hosted</span><span><i class="live-dot"></i>Your keys</span></div>
+
+        <article class="hero-card" aria-hidden="true">
+          <p class="hero-card-k">Out now</p>
+          <p class="hero-card-t">Auto-routing</p>
+          <div class="route">
+            <div class="route-row"><span class="route-file">photo.png</span><span class="route-arrow">→</span><span class="route-cap">image</span></div>
+            <div class="route-row"><span class="route-pick"><i class="live-dot"></i>Gemini Flash</span><span class="route-why">best match</span></div>
+            <div class="route-bar"><i></i></div>
+          </div>
+        </article>
+
+        <div class="hero-about">
+          <span class="tag-label">( About )</span>
+          <p>Talk to OpenAI-compatible, Gemini, Anthropic and local models from one clean window — or from your terminal.</p>
+          <div class="hero-cta">
+            <a class="pill pill-light pill-arrow" href="/login.html#signup">Create account<span class="disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></span></a>
+            <a class="pill pill-ghost" href="/login.html">Sign in</a>
+          </div>
+        </div>
+
+        <div class="hero-side" aria-hidden="true"><span>streamed token by token</span><b>01<i>/</i>04</b></div>
+      </div>
+    </section>
+
+    <div class="wordmark" aria-hidden="true">AI WEB</div>
+
+    <!-- ===== Numbers ===== -->
+    <section class="stats wrap reveal" aria-label="In numbers">
+      <div><b>15–50<small>MB</small></b><span>RAM on the server</span></div>
+      <div><b>4</b><span>Provider formats</span></div>
+      <div><b>1</b><span>Binary, files embedded</span></div>
+      <div><b>0<small>ms</small></b><span>Buffering on the stream</span></div>
+    </section>
+
+    <!-- ===== Features ===== -->
+    <section class="sec wrap" id="features">
+      <div class="sec-head reveal">
+        <span class="tag-label">( Features )</span>
+        <h2>Fast by design.<br><em>Quiet by default.</em></h2>
+      </div>
+      <div class="feats">
+        <article class="feat reveal"><span class="feat-n">01</span><h3>Streams instantly</h3><p>Server-Sent Events through an unbuffered flusher. Tokens appear the moment the model sends them.</p></article>
+        <article class="feat reveal"><span class="feat-n">02</span><h3>Picks the model for you</h3><p>Auto-routing reads the attachments and the request, then chooses the model that can handle it.</p></article>
+        <article class="feat reveal"><span class="feat-n">03</span><h3>Images, audio, documents</h3><p>Attach files to a message. Each one is sent to a model that supports that kind of input.</p></article>
+        <article class="feat reveal"><span class="feat-n">04</span><h3>Markdown and code</h3><p>Clean rendering with code blocks and one-click copy.</p></article>
+        <article class="feat reveal"><span class="feat-n">05</span><h3>Tiny footprint</h3><p>One Go binary with every page embedded. No Node.js, no build step, about 15–50 MB of RAM.</p></article>
+        <article class="feat reveal"><span class="feat-n">06</span><h3>Your history, your database</h3><p>Chats, models and keys live in your own PostgreSQL.</p></article>
+      </div>
+    </section>
+
+    <!-- ===== Models ===== -->
+    <section class="sec wrap" id="models">
+      <div class="sec-head reveal">
+        <span class="tag-label">( Models )</span>
+        <h2>Bring any provider.</h2>
+        <p class="sec-lead">Add a model with its base URL and API key. Four API formats cover almost everything.</p>
+      </div>
+      <div class="marquee reveal" aria-hidden="true">
+        <div class="marquee-track">
+          <span>OpenAI</span><span>Groq</span><span>DeepSeek</span><span>OpenRouter</span><span>Ollama</span><span>Gemini</span><span>Anthropic</span><span>Local AI</span>
+          <span>OpenAI</span><span>Groq</span><span>DeepSeek</span><span>OpenRouter</span><span>Ollama</span><span>Gemini</span><span>Anthropic</span><span>Local AI</span>
+        </div>
+      </div>
+      <div class="formats reveal">
+        <div><span class="fmt-k">openai</span><b>OpenAI-compatible</b><p>OpenAI, Groq, DeepSeek, OpenRouter, Ollama and more.</p></div>
+        <div><span class="fmt-k">gemini</span><b>Google Gemini</b><p>Text, images and audio through the Gemini API.</p></div>
+        <div><span class="fmt-k">anthropic</span><b>Anthropic</b><p>Claude through the Messages API.</p></div>
+        <div><span class="fmt-k">local</span><b>Local AI</b><p>A self-hosted RAG server, no API key needed.</p></div>
+      </div>
+    </section>
+
+    <!-- ===== API ===== -->
+    <section class="sec wrap split" id="api">
+      <div class="reveal">
+        <span class="tag-label">( API )</span>
+        <h2>Use it from<br>the terminal.</h2>
+        <p class="sec-lead">Create an API key in the app and call your models from <code>curl</code>, scripts or bots. There is an OpenAI-compatible endpoint too, so existing tools just work.</p>
+        <ul class="ticks">
+          <li><code>POST /api/chat</code> streams the reply</li>
+          <li><code>POST /v1/chat/completions</code> OpenAI-compatible</li>
+          <li><code>GET /v1/models</code> lists your models</li>
+        </ul>
+      </div>
+      <figure class="term reveal" data-anim aria-label="Example request">
+        <figcaption><i></i><i></i><i></i><span>terminal</span></figcaption>
+<pre><span class="d">$</span> curl -N -X POST https://ai.example.com/api/chat \
+    -H "Api-Key: aih_…" \
+    -d '{"messages":[{"role":"user","content":"Hi"}]}'
+<span class="s" style="--i:0">data: {"model":"claude-sonnet"}</span>
+<span class="s" style="--i:1">data: {"delta":"Hello"}</span>
+<span class="s" style="--i:2">data: {"delta":"! How can"}</span>
+<span class="s" style="--i:3">data: {"delta":" I help?"}</span>
+<span class="s ok" style="--i:4">data: [DONE]</span></pre>
+      </figure>
+    </section>
+
+    <!-- ===== Private ===== -->
+    <section class="sec wrap" id="private">
+      <div class="sec-head reveal">
+        <span class="tag-label">( Private )</span>
+        <h2>Every account<br><em>stands alone.</em></h2>
+      </div>
+      <div class="cards3">
+        <article class="card reveal"><h3>Own models and keys</h3><p>A new account starts empty and adds its own providers. Nobody else's keys are ever used for you.</p></article>
+        <article class="card reveal"><h3>Safe sign-in</h3><p>scrypt password hashing, HttpOnly session cookies and emailed codes to confirm and reset.</p></article>
+        <article class="card reveal"><h3>No reach into your network</h3><p>Only the owner may point a model at a local address. Everyone else is limited to public ones.</p></article>
+      </div>
+    </section>
+
+    <!-- ===== CTA ===== -->
+    <section class="wrap">
+      <div class="final reveal">
+        <div class="orb final-orb" data-orb='{"r":0.3,"points":120,"embers":20}' aria-hidden="true"></div>
+        <span class="tag-label">( Start )</span>
+        <h2>Open a chat<br>in a minute.</h2>
+        <div class="hero-cta">
+          <a class="pill pill-light pill-arrow" href="/login.html#signup">Create account<span class="disc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg></span></a>
+          <a class="pill pill-ghost" href="/login.html">Sign in</a>
+        </div>
+      </div>
+    </section>
+
+    <footer class="foot wrap">
+      <a class="nav-brand" href="#top"><img src="img/logo.svg" alt="" width="22" height="22" /><span>AI WEB</span></a>
+      <span>Self-hosted AI chat · Go · PostgreSQL</span>
+    </footer>
+  </div>
+
+  <script src="js/orb.js"></script>
+  <script>
+    // Scroll reveal + pause CSS loops that are off-screen.
+    (function () {
+      const els = document.querySelectorAll('.reveal');
+      if (!('IntersectionObserver' in window)) { els.forEach(e => e.classList.add('in')); return; }
+      const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
+      els.forEach(e => io.observe(e));
+      const an = new IntersectionObserver(es => es.forEach(e => e.target.toggleAttribute('data-paused', !e.isIntersecting)));
+      document.querySelectorAll('[data-anim], .marquee').forEach(e => an.observe(e));
+    })();
+  </script>
+</body>
+</html>
