@@ -40,13 +40,13 @@
       const { cx, cy, R } = geo();
       bctx.clearRect(0, 0, w, h);
       let g = bctx.createRadialGradient(cx, cy, R * .4, cx, cy, Math.min(R * 2.6, Math.min(w, h) / 2));
-      g.addColorStop(0, 'rgba(61,90,254,.30)'); g.addColorStop(.45, 'rgba(61,90,254,.08)'); g.addColorStop(1, 'rgba(61,90,254,0)');
+      g.addColorStop(0, 'rgba(79,95,224,.12)'); g.addColorStop(.45, 'rgba(79,95,224,.03)'); g.addColorStop(1, 'rgba(61,90,254,0)');
       bctx.fillStyle = g; bctx.fillRect(0, 0, w, h);
       g = bctx.createRadialGradient(cx - R * .35, cy - R * .4, R * .1, cx, cy, R);
       g.addColorStop(0, '#1a1d33'); g.addColorStop(.6, '#0a0c18'); g.addColorStop(1, '#05060c');
       bctx.fillStyle = g; bctx.beginPath(); bctx.arc(cx, cy, R, 0, Math.PI * 2); bctx.fill();
       g = bctx.createRadialGradient(cx + R * .25, cy + R * .55, R * .2, cx, cy, R * 1.02);
-      g.addColorStop(0, 'rgba(61,90,254,0)'); g.addColorStop(.82, 'rgba(61,90,254,0)'); g.addColorStop(.97, 'rgba(91,116,255,.75)'); g.addColorStop(1, 'rgba(91,116,255,0)');
+      g.addColorStop(0, 'rgba(61,90,254,0)'); g.addColorStop(.82, 'rgba(61,90,254,0)'); g.addColorStop(.97, 'rgba(120,132,230,.42)'); g.addColorStop(1, 'rgba(91,116,255,0)');
       bctx.fillStyle = g; bctx.beginPath(); bctx.arc(cx, cy, R * 1.02, 0, Math.PI * 2); bctx.fill();
       // latitude lines do not move: keep them in the base layer
       bctx.save(); bctx.beginPath(); bctx.arc(cx, cy, R * .985, 0, Math.PI * 2); bctx.clip();
@@ -71,7 +71,7 @@
       const dots = (list) => {
         for (const q of list) {
           const near = (q.z / (R * 1.7) + 1) / 2, d = q.s * (.6 + near * .8) * 1.6;
-          ctx.fillStyle = `rgba(${120 + near * 90 | 0},${140 + near * 80 | 0},255,${.25 + near * .75})`;
+          ctx.fillStyle = `rgba(${150 + near * 70 | 0},${160 + near * 60 | 0},240,${.18 + near * .5})`;
           ctx.fillRect(q.x - d / 2, q.y - d / 2, d, d);
         }
       };
@@ -92,17 +92,19 @@
       const eye = (x) => {
         const ex = x + R * .11, ey = cy - R * .025;
         const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, R * .22);
-        g.addColorStop(0, `rgba(91,116,255,${.55 * pulse})`); g.addColorStop(1, 'rgba(91,116,255,0)');
+        g.addColorStop(0, `rgba(120,132,230,${.18 * pulse})`); g.addColorStop(1, 'rgba(91,116,255,0)');
         ctx.fillStyle = g; ctx.fillRect(ex - R * .22, ey - R * .22, R * .44, R * .44);
-        ctx.fillStyle = `rgba(175,190,255,${.9 * pulse})`;
-        ctx.fillRect(x, cy - R * .06, R * .22, R * .07);
+        ctx.fillStyle = `rgba(200,206,240,${.75 * pulse})`;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x, cy - R * .06, R * .22, R * .07, R * .035); else ctx.rect(x, cy - R * .06, R * .22, R * .07);
+        ctx.fill();
       };
       eye(cx - R * .34); eye(cx + R * .12);
 
       dots(front);
       for (const e of embers) {
         const y = ((e.y - t * e.v) % 1 + 1) % 1, x = e.x + Math.sin(t * .6 + e.p) * .015;
-        ctx.fillStyle = `rgba(91,116,255,${.55 * Math.sin(y * Math.PI)})`;
+        ctx.fillStyle = `rgba(150,160,230,${.28 * Math.sin(y * Math.PI)})`;
         ctx.fillRect(x * w, y * h, e.s * 1.6, e.s * 1.6);
       }
     }
