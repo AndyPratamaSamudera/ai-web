@@ -403,17 +403,23 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderModelCards() {
     modelCardsContainer.innerHTML = '';
     if (models.length === 0) {
-      modelCardsContainer.innerHTML = `<div style="text-align:center; padding:16px; color:var(--text-dim); font-size:11.5px;">No models yet. Click "+ Add Model" and connect a provider with your own API key (OpenAI, Anthropic, Gemini, Groq, OpenRouter, …).</div>`;
+      modelCardsContainer.innerHTML = `<div class="empty-state"><b>No models yet</b>Click "Add model" and connect a provider with your own API key (OpenAI, Anthropic, Gemini, Groq, OpenRouter, …).</div>`;
       return;
     }
 
     models.forEach((m) => {
       const card = document.createElement('div');
       card.className = 'model-card-item';
+      const caps = (m.capabilities || []).filter((c) => c !== 'text');
       card.innerHTML = `
+        <span class="model-avatar" aria-hidden="true">${escapeHTML(((m.vendor || m.name || '?').trim()[0] || '?').toUpperCase())}</span>
         <div class="model-card-info">
           <div class="model-card-title">${escapeHTML(m.name)}</div>
-          <div class="model-card-meta">${escapeHTML(m.vendor || 'Custom')} · ${escapeHTML(m.api_format)}</div>
+          <div class="model-card-meta">
+            <span>${escapeHTML(m.vendor || 'Custom')}</span>
+            <span class="fmt-badge">${escapeHTML(m.api_format)}</span>
+            ${caps.map((c) => `<span class="cap-badge">${escapeHTML(c)}</span>`).join('')}
+          </div>
         </div>
         <div class="model-card-actions">
           <button type="button" class="action-icon-btn btn-test" data-action="test" title="Test connection" aria-label="Test connection">${ICONS.test}</button>
@@ -471,7 +477,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const showForm = view === 'form';
     modelListView.hidden = showForm;
     modelFormView.hidden = !showForm;
-    if (!showForm) modelFormHeaderTitle.textContent = 'Model AI';
+    if (!showForm) modelFormHeaderTitle.textContent = 'Models';
     modelsModal.querySelector('.modal-body').scrollTop = 0;
   }
 
@@ -480,8 +486,8 @@ document.addEventListener('DOMContentLoaded', () => {
     modelForm.reset();
     modelFormStatus.hidden = true;
     modelFormStatus.style.display = 'none';
-    document.getElementById('btnSaveModelForm').textContent = 'Save Model';
-    modelFormHeaderTitle.textContent = 'New Model';
+    document.getElementById('btnSaveModelForm').textContent = 'Save model';
+    modelFormHeaderTitle.textContent = 'Add model';
     document.getElementById('formModelId').disabled = false;
   }
 
@@ -501,8 +507,8 @@ document.addEventListener('DOMContentLoaded', () => {
       cb.checked = caps.includes(cb.value);
     });
 
-    document.getElementById('btnSaveModelForm').textContent = 'Update Model';
-    modelFormHeaderTitle.textContent = 'Edit Model';
+    document.getElementById('btnSaveModelForm').textContent = 'Update model';
+    modelFormHeaderTitle.textContent = 'Edit model';
     switchModelTab('form');
   }
 
@@ -638,7 +644,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderApiKeyList(keys) {
     keyListContainer.innerHTML = '';
     if (!keys || keys.length === 0) {
-      keyListContainer.innerHTML = `<div style="text-align:center; padding:14px; color:var(--text-dim); font-size:11.5px;">No active keys yet.</div>`;
+      keyListContainer.innerHTML = `<div class="empty-state">No active keys yet.</div>`;
       return;
     }
 
@@ -646,6 +652,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const item = document.createElement('div');
       item.className = 'key-item';
       item.innerHTML = `
+        <span class="key-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8"/><path d="m17 6 3 3"/><path d="m15 8 2 2"/></svg></span>
         <div class="key-info">
           <div class="key-title">${escapeHTML(k.name)}</div>
           <div class="key-prefix">${escapeHTML(k.key_prefix)} · ${new Date(k.created_at).toLocaleDateString()}</div>
@@ -707,7 +714,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderChatList() {
     chatListEl.innerHTML = '';
     if (chats.length === 0) {
-      chatListEl.innerHTML = `<div style="padding:10px 8px; font-size:11px; color:var(--text-dim);">No chat history yet</div>`;
+      chatListEl.innerHTML = `<div class="chat-empty">No chats yet. Start one above.</div>`;
       return;
     }
 
@@ -716,7 +723,7 @@ document.addEventListener('DOMContentLoaded', () => {
       item.className = `chat-item ${currentChatId === c.id ? 'active' : ''}`;
       item.innerHTML = `
         <span class="chat-item-title">${escapeHTML(c.title)}</span>
-        <button type="button" class="chat-item-del" title="Delete">✕</button>
+        <button type="button" class="chat-item-del" title="Delete chat" aria-label="Delete chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       `;
 
       item.addEventListener('click', (e) => {
@@ -803,7 +810,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let metaHTML = '';
     if (msg.role === 'assistant') {
       const modelLabel = msg.model || 'AI';
-      metaHTML = `<div class="msg-meta"><span class="msg-model-tag">${escapeHTML(modelLabel)}</span></div>`;
+      metaHTML = `<div class="msg-meta"><img class="msg-avatar" src="img/logo.svg" alt="" width="26" height="26" /><span class="msg-model-tag">${escapeHTML(modelLabel)}</span></div>`;
     }
 
     const bubble = document.createElement('div');
@@ -867,7 +874,7 @@ document.addEventListener('DOMContentLoaded', () => {
       chip.className = 'attachment-chip';
       chip.innerHTML = `
         <span>${escapeHTML(att.name)}</span>
-        <button type="button" class="attachment-chip-remove">✕</button>
+        <button type="button" class="attachment-chip-remove" aria-label="Remove">✕</button>
       `;
       chip.querySelector('.attachment-chip-remove').addEventListener('click', () => {
         attachments.splice(idx, 1);
@@ -908,6 +915,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Prepare assistant placeholder
     isStreaming = true;
     sendBtn.textContent = 'Stop';
+    sendBtn.classList.add('is-stop');
     sendBtn.disabled = false;
 
     const assistantMsg = {
@@ -1020,7 +1028,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await saveChatToDatabase(userMsg, assistantMsg);
     } catch (err) {
       if (err.name !== 'AbortError') {
-        assistantBubble.innerHTML = `<span style="color:var(--danger)">Failed to load response: ${escapeHTML(err.message)}</span>`;
+        assistantBubble.innerHTML = `<span class="msg-error">Failed to load response: ${escapeHTML(err.message)}</span>`;
       } else {
         assistantBubble.innerHTML = renderMarkdown(assistantMsg.text);
         setupCopyButtons(assistantBubble);
@@ -1029,6 +1037,7 @@ document.addEventListener('DOMContentLoaded', () => {
       isStreaming = false;
       streamAbortController = null;
       sendBtn.textContent = 'Send';
+      sendBtn.classList.remove('is-stop');
       updateSendBtnState();
       scrollChatToBottom();
     }
