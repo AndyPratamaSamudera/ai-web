@@ -1,14 +1,47 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-535 -535 1070 1070">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="-470" y1="-470" x2="470" y2="470">
-      <stop offset="0" stop-color="#e6e6e6"/>
-      <stop offset="0.5" stop-color="#808080"/>
-      <stop offset="1" stop-color="#141414"/>
+    <radialGradient id="pl-body" cx="38%" cy="32%" r="75%">
+      <stop offset="0" stop-color="#33409a"/>
+      <stop offset=".55" stop-color="#0e1130"/>
+      <stop offset="1" stop-color="#05060f"/>
+    </radialGradient>
+    <radialGradient id="pl-glow" cx="62%" cy="78%" r="60%">
+      <stop offset="0" stop-color="#5b74ff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#5b74ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pl-rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#93a4ff" stop-opacity=".35"/>
+      <stop offset=".6" stop-color="#5b74ff"/>
+      <stop offset="1" stop-color="#b9c5ff"/>
     </linearGradient>
+    <linearGradient id="pl-ring" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3d5afe" stop-opacity=".25"/>
+      <stop offset=".5" stop-color="#c7d0ff"/>
+      <stop offset="1" stop-color="#3d5afe" stop-opacity=".25"/>
+    </linearGradient>
+    <clipPath id="pl-clip"><circle cx="32" cy="32" r="16.2"/></clipPath>
   </defs>
-  <g fill="url(#g)" stroke="url(#g)">
-    <path stroke="none" d="M-23 -490 C-18 -526 18 -526 23 -490 C35 -170 170 -35 490 -23 C526 -18 526 18 490 23 C170 35 35 170 23 490 C18 526 -18 526 -23 490 C-35 170 -170 35 -490 23 C-526 18 -526 -18 -490 -23 C-170 -35 -35 -170 -23 -490 Z"/>
-    <path d="M-351 -351L351 351M351 -351L-351 351" fill="none" stroke-width="75"/>
-    <g stroke="none"><circle cx="-351" cy="-351" r="92"/><circle cx="351" cy="-351" r="92"/><circle cx="-351" cy="351" r="92"/><circle cx="351" cy="351" r="92"/></g>
+  <g transform="rotate(-18 32 32)">
+    <!-- back half of the ring, behind the planet -->
+    <path d="M4 32 A28 8 0 0 1 60 32" fill="none" stroke="#5b74ff" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/>
   </g>
+  <!-- planet -->
+  <circle cx="32" cy="32" r="17" fill="url(#pl-body)"/>
+  <circle cx="32" cy="32" r="17" fill="url(#pl-glow)"/>
+  <g clip-path="url(#pl-clip)" fill="none" stroke="#7d90ff" stroke-opacity=".28" stroke-width=".8">
+    <ellipse cx="32" cy="32" rx="7.5" ry="17"/>
+    <ellipse cx="32" cy="24" rx="15" ry="3"/>
+    <ellipse cx="32" cy="40" rx="15" ry="3"/>
+  </g>
+  <!-- eyes of the AI core -->
+  <rect x="24.4" y="28.8" width="5.8" height="2.8" rx="1.4" fill="#c7d0ff"/>
+  <rect x="33.8" y="28.8" width="5.8" height="2.8" rx="1.4" fill="#c7d0ff"/>
+  <circle cx="32" cy="32" r="16.6" fill="none" stroke="url(#pl-rim)" stroke-width="1.6"/>
+  <g transform="rotate(-18 32 32)">
+    <!-- front half of the ring, with a dark cut so it reads in front -->
+    <path d="M4 32 A28 8 0 0 0 60 32" fill="none" stroke="#05060f" stroke-width="6.5" stroke-linecap="round"/>
+    <path d="M4 32 A28 8 0 0 0 60 32" fill="none" stroke="url(#pl-ring)" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+  <!-- small moon -->
+  <circle cx="54" cy="11" r="2.6" fill="#93a4ff"/>
 </svg>

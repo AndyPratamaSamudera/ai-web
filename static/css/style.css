@@ -1870,3 +1870,24 @@ body::after { background: radial-gradient(circle, rgba(61, 90, 254, .10) 0%, tra
 .form-group input:focus, .form-group select:focus, .create-key-form input:focus { border-color: var(--blue-line) !important; box-shadow: 0 0 0 4px rgba(61, 90, 254, .16); }
 .check-item input[type="checkbox"]:checked { background-color: var(--blue) !important; border-color: var(--blue) !important; }
 .curl-snippet { font-family: var(--mono); border-radius: 14px; }
+
+/* Modal: centred without a half-pixel transform, so the text stays sharp. */
+.modal { inset: 0; top: 0; left: 0; margin: auto; height: fit-content; transform: none; }
+.modal-desc { font-size: 13.5px; line-height: 1.6; color: var(--fg-2); }
+.curl-snippet { font-size: 12.5px; line-height: 1.65; color: #dfe3ff; background: #04050a; -webkit-font-smoothing: auto; }
+.snippet-hint { font-size: 12.5px; line-height: 1.65; color: var(--fg-2); }
+.snippet-hint code { font-family: var(--mono); font-size: 11.5px; color: var(--blue-hi); background: var(--blue-soft); }
+.key-list-header { font-size: 11px; font-weight: 600; letter-spacing: .12em; color: var(--fg-2); }
+.key-title { font-size: 14px; font-weight: 600; }
+.key-prefix { font-family: var(--mono); font-size: 12px; color: var(--fg-2); }
+.key-created-title { font-size: 14px; font-weight: 700; color: var(--fg); }
+.key-created-hint { font-size: 12.5px; color: var(--fg-2); }
+.key-copy-group input, .create-key-form input { font-size: 14px !important; color: var(--fg) !important; }
+.create-key-form input::placeholder { color: var(--fg-3); }
+@media (max-width: 560px) {
+  .modal { width: calc(100% - 20px); max-height: calc(100dvh - 24px); }
+  .create-key-form { flex-wrap: wrap; }
+  .create-key-form input { flex: 1 1 100%; }
+  .create-key-form .btn-solid { flex: 1 1 100%; height: 42px; }
+}
+.brand-logo { width: 32px; height: 32px; margin: -4px 0; padding: 0; border-radius: 0; background: none; }

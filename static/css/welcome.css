@@ -35,7 +35,7 @@ code { font-family: var(--mono); font-size: .88em; padding: 1px 6px; border-radi
 .nav-links a { font-size: 12.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; text-decoration: none; color: var(--fg-2); }
 .nav-links a:hover { color: var(--fg); }
 .nav-brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font: 900 21px/1 var(--display); font-stretch: 125%; letter-spacing: .02em; }
-.nav-brand img { filter: drop-shadow(0 0 10px rgba(61, 90, 254, .6)); }
+.nav-brand img { margin: -6px 0; transition: transform .5s cubic-bezier(.2,.8,.2,1); filter: drop-shadow(0 0 10px rgba(61, 90, 254, .6)); }
 .nav-actions { justify-self: end; display: flex; align-items: center; gap: 18px; }
 .nav-signin { font-size: 12.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; text-decoration: none; color: var(--fg-2); }
 .nav-signin:hover { color: var(--fg); }
@@ -204,3 +204,5 @@ code { font-family: var(--mono); font-size: .88em; padding: 1px 6px; border-radi
   .reveal { opacity: 1; transform: none; transition: none; }
   .marquee-track, .route-bar i, .term .s { animation: none; opacity: 1; }
 }
+.nav-brand:hover img { transform: rotate(-14deg) scale(1.06); }
+@media (max-width: 560px) { .nav-brand img { width: 38px; height: 38px; } }
