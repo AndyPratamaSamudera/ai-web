@@ -13,7 +13,7 @@ A self-hosted, ultra-lightweight, high-speed AI chat web app written in **Go**. 
 - **Instant, zero buffering**: Server-Sent Events are sent through an unbuffered HTTP flusher (`X-Accel-Buffering: no` + `flusher.Flush()`), so tokens appear the moment they arrive.
 - **Dark, electric-blue design** (shared tokens in `static/css/brand.css`):
   - Deep black with an indigo cast (`#040509`) and one light source: electric blue (`#3d5afe`).
-  - Wide, heavy display type (Archivo, expanded) for headlines; Manrope for UI text; JetBrains Mono for code, keys and logs.
+  - Wide, heavy display type (Archivo, expanded) for headlines; Inter for UI text; JetBrains Mono for code, keys and logs.
   - Pill buttons with a round arrow disc, glass chips and `( LABEL )` section markers.
   - The "AI core": an original canvas animation (`static/js/orb.js`) of a dark sphere lit from inside, with a particle ring and drifting embers. It pauses off-screen and shows one still frame for reduced motion.
   - Pages: `welcome.html` (landing, shown at `/` to visitors who are not signed in), `login.html` (split: AI core left, form right; fits one laptop screen), `index.html` (the chat).

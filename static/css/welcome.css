@@ -1,7 +1,7 @@
 /* Landing page (welcome.html). Tokens and pills come from brand.css. */
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html { scroll-behavior: smooth; background: var(--ink-0); }
-body { background: var(--ink-0); color: var(--fg); font: 400 15px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+body { background: var(--ink-0); color: var(--fg); font: 400 15px/1.6 var(--sans); overflow-x: hidden; }
 a { color: inherit; }
 code { font-family: var(--mono); font-size: .88em; padding: 1px 6px; border-radius: 6px; background: rgba(255, 255, 255, .06); color: var(--fg); }
 ::selection { background: rgba(61, 90, 254, .45); }

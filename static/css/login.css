@@ -7,7 +7,7 @@
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { height: 100%; }
-body { background: var(--ink-0); color: var(--fg); font: 400 14px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+body { background: var(--ink-0); color: var(--fg); font: 400 14px/1.55 var(--sans); }
 ::selection { background: rgba(61, 90, 254, .45); }
 
 .login-split { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; padding: 12px; }
