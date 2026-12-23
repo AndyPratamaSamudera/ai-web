@@ -1068,12 +1068,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const codeBlocks = [];
     text = text.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (match, lang, code) => {
       const placeholder = `__CODE_BLOCK_${codeBlocks.length}__`;
-      codeBlocks.push({ lang: lang || 'code', code: escapeHTML(code.trimEnd()) });
+      codeBlocks.push({ lang: lang || 'code', code: code.trimEnd() });
       return placeholder;
     });
 
+    // Everything else is untrusted text: escape it before adding our own tags
+    text = escapeHTML(text);
+
     // Inline code `code`
-    text = text.replace(/`([^`]+)`/g, (match, code) => `<code>${escapeHTML(code)}</code>`);
+    text = text.replace(/`([^`]+)`/g, (match, code) => `<code>${code}</code>`);
 
     // Headings (slim weight, minimalist sizes)
     text = text.replace(/^### (.*$)/gim, '<h3>$1</h3>');
@@ -1085,7 +1088,7 @@ document.addEventListener('DOMContentLoaded', () => {
     text = text.replace(/\*(.*?)\*/g, '<em>$1</em>');
 
     // Blockquotes
-    text = text.replace(/^\> (.*$)/gim, '<blockquote>$1</blockquote>');
+    text = text.replace(/^&gt; (.*$)/gim, '<blockquote>$1</blockquote>');
 
     // Unordered lists
     text = text.replace(/^\s*[-*]\s+(.*$)/gim, '<li>$1</li>');
@@ -1111,10 +1114,10 @@ document.addEventListener('DOMContentLoaded', () => {
             <span>${escapeHTML(block.lang)}</span>
             <button type="button" class="btn-copy-code" data-code="${encodeURIComponent(block.code)}">Copy</button>
           </div>
-          <pre><code>${block.code}</code></pre>
+          <pre><code>${escapeHTML(block.code)}</code></pre>
         </div>
       `;
-      text = text.replace(`__CODE_BLOCK_${idx}__`, html);
+      text = text.replace(`__CODE_BLOCK_${idx}__`, () => html);
     });
 
     return text;
