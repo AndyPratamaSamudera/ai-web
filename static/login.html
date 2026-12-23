@@ -4,38 +4,24 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex" />
-  <title>Sign In - AI Web</title>
+  <title>Sign in - AI Web</title>
   <link rel="icon" type="image/svg+xml" href="img/favicon.svg" />
-  <meta name="theme-color" content="#040509" />
+  <meta name="theme-color" content="#151618" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112..125,700..900&family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap" />
   <link rel="stylesheet" href="css/brand.css" />
   <link rel="stylesheet" href="css/login.css" />
 </head>
 <body>
-  <main class="login-split">
-    <aside class="login-aside">
-      <div class="orb login-orb" aria-hidden="true" data-orb='{"r":0.24,"cx":0.55,"cy":0.46}'></div>
-      <a class="aside-brand" href="/"><img src="img/logo.svg" alt="" width="42" height="42" /><span>AI WEB</span></a>
-      <div class="aside-copy">
-        <span class="tag-label">( Your workspace )</span>
-        <p class="aside-title">One chat.<br><span>Every model.</span></p>
-        <div class="aside-meta">
-          <span><i class="live-dot"></i>Streams as tokens arrive</span>
-          <span>OpenAI · Gemini · Anthropic · Local</span>
-        </div>
-      </div>
-    </aside>
+  <header class="login-top">
+    <a class="logo" href="/"><img src="img/logo.svg" alt="" width="26" height="26" />AI Web</a>
+    <a class="back-home" href="/">Back to home</a>
+  </header>
 
-  <section class="login-container">
-    <a class="back-home" href="/">← Back to home</a>
-    <div class="login-card">
-      <div class="login-header">
-        <img class="login-logo" src="img/logo.svg" alt="" width="44" height="44" />
-        <h1 class="login-title">AI Web</h1>
-        <p class="login-subtitle" id="formSubtitle">Sign in to your account</p>
-      </div>
+  <main class="login-main">
+    <div class="login-box">
+      <h1 class="login-title" id="formSubtitle">Sign in to AI Web</h1>
 
       <form id="loginForm" class="login-form" autocomplete="on" novalidate>
         <p class="form-info" id="formInfo" hidden></p>
@@ -59,14 +45,14 @@
           <label for="password" id="passwordLabel">Password</label>
           <div class="password-wrap">
             <input type="password" id="password" name="password" autocomplete="current-password" placeholder="••••••••" />
-            <button type="button" id="togglePass" class="toggle-pass" aria-label="Show password" tabindex="-1">show</button>
+            <button type="button" id="togglePass" class="toggle-pass" aria-label="Show password" >Show</button>
           </div>
           <p class="field-hint" id="passwordHint" hidden>At least 8 characters.</p>
         </div>
 
         <div id="loginError" class="login-error" hidden></div>
 
-        <button type="submit" id="submitBtn" class="btn-submit">Sign In</button>
+        <button type="submit" id="submitBtn" class="btn btn-primary btn-submit">Sign in</button>
         <button type="button" id="resendBtn" class="link-btn center" data-modes="verify reset">Send a new code</button>
       </form>
 
@@ -76,13 +62,11 @@
         <p data-modes="signup verify forgot reset"><button type="button" class="link-btn" data-go="signin">Back to sign in</button></p>
       </div>
       <p class="login-note" data-modes="signup">
-        We send a code to your email to confirm it. A new account starts empty: add your own AI models and API keys in the Models menu; nobody else's are shared with you.
+        We email you a code to confirm the address. A new account starts empty: add your own models and API keys after signing in.
       </p>
     </div>
-  </section>
   </main>
 
-  <script src="js/orb.js"></script>
   <script src="js/login.js"></script>
   <script>
     // Live Reload in dev mode

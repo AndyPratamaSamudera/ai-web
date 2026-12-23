@@ -1161,7 +1161,6 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 		strings.HasPrefix(reqPath, "/css/brand.css") ||
 		strings.HasPrefix(reqPath, "/css/welcome.css") ||
 		strings.HasPrefix(reqPath, "/js/login.js") ||
-		strings.HasPrefix(reqPath, "/js/orb.js") ||
 		strings.HasPrefix(reqPath, "/img/") ||
 		strings.HasPrefix(reqPath, "/favicon.ico")
 

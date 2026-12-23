@@ -1,6 +1,6 @@
 # ai-web ⚡
 
-A self-hosted, ultra-lightweight, high-speed AI chat web app written in **Go**. It has a **dark, quiet** interface (near-black surfaces, one restrained blue accent, no glow effects), a public landing page, zero-buffering streaming (SSE), and a very small server footprint (~15–50 MB RAM).
+A self-hosted, ultra-lightweight, high-speed AI chat web app written in **Go**. It has a **dark, quiet** interface (charcoal surfaces, one restrained blue accent), a public landing page, zero-buffering streaming (SSE), and a very small server footprint (~15–50 MB RAM).
 
 ---
 
@@ -12,11 +12,9 @@ A self-hosted, ultra-lightweight, high-speed AI chat web app written in **Go**. 
   - **Automatic live reload via SSE**: saving a file in `static/` reloads the browser automatically.
 - **Instant, zero buffering**: Server-Sent Events are sent through an unbuffered HTTP flusher (`X-Accel-Buffering: no` + `flusher.Flush()`), so tokens appear the moment they arrive.
 - **Dark, quiet design** (shared tokens in `static/css/brand.css`):
-  - Near-black surfaces (`#040509`) with hairline borders; one muted blue accent (`#4f5fe0`) used sparingly. No neon glows or gradient text.
-  - Wide, heavy display type (Archivo, expanded) for headlines; Inter for UI text; JetBrains Mono for code, keys and logs.
-  - Plain, solid buttons: white for the main action inside the app; pill buttons with an arrow disc on the landing.
-  - The "AI core": an original, softly lit canvas animation (`static/js/orb.js`) of a ringed sphere, used on the landing and sign-in pages. It pauses off-screen and shows one still frame for reduced motion.
-  - Pages: `welcome.html` (landing, shown at `/` to visitors who are not signed in), `login.html` (split: AI core left, form right; fits one laptop screen), `index.html` (the chat).
+  - Neutral charcoal surfaces, hairline borders and one muted blue used for focus and links. No glows, gradients or decorative animation.
+  - Inter for all text; JetBrains Mono for code, keys and logs.
+  - Pages: `welcome.html` (landing, shown at `/` to visitors who are not signed in; plain HTML and CSS, no scripts), `login.html` (one centred form that fits a laptop screen), `index.html` (the chat).
   - Clean Markdown rendering with code blocks and one-click copy.
 - **Multiple provider formats**:
   - OpenAI-compatible (OpenAI, Groq, DeepSeek, OpenRouter, Ollama, etc.)

@@ -13,8 +13,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const resendBtn = $('resendBtn');
 
   const MODES = {
-    signin: { subtitle: 'Sign in to your account', submit: 'Sign In', busy: 'Signing in…', password: 'Password', autocomplete: 'current-password' },
-    signup: { subtitle: 'Create an account', submit: 'Create account', busy: 'Sending code…', password: 'Password', autocomplete: 'new-password' },
+    signin: { subtitle: 'Sign in to AI Web', submit: 'Sign in', busy: 'Signing in…', password: 'Password', autocomplete: 'current-password' },
+    signup: { subtitle: 'Create your account', submit: 'Create account', busy: 'Sending code…', password: 'Password', autocomplete: 'new-password' },
     verify: { subtitle: 'Confirm your email', submit: 'Verify', busy: 'Verifying…' },
     forgot: { subtitle: 'Reset your password', submit: 'Send code', busy: 'Sending code…' },
     reset: { subtitle: 'Choose a new password', submit: 'Save new password', busy: 'Saving…', password: 'New password', autocomplete: 'new-password' },
@@ -162,8 +162,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('togglePass').addEventListener('click', () => {
     const isPass = passIn.getAttribute('type') === 'password';
     passIn.setAttribute('type', isPass ? 'text' : 'password');
-    $('togglePass').textContent = isPass ? 'hide' : 'show';
-    $('togglePass').style.color = isPass ? 'var(--text-main)' : 'var(--text-dim)';
+    $('togglePass').textContent = isPass ? 'Hide' : 'Show';
+    $('togglePass').setAttribute('aria-label', isPass ? 'Hide password' : 'Show password');
   });
 
   const wanted = location.hash.slice(1); // read before show() rewrites the URL

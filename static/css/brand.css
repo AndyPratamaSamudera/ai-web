@@ -1,87 +1,54 @@
 /* ==========================================================================
-   AI Web — brand layer shared by the landing, sign-in and chat pages.
-   Deep black with an indigo cast, one electric-blue light source, wide
-   heavy display type, pill buttons with an arrow disc. Dark only.
+   AI Web — tokens and controls shared by the landing, sign-in and chat pages.
+   Neutral charcoal, one muted blue used sparingly, Inter throughout. Dark only.
    ========================================================================== */
 [hidden] { display: none !important; }
 
 :root {
   color-scheme: dark;
-  --ink-0: #040509;           /* page */
-  --ink-1: #090a12;           /* panels */
-  --ink-2: #0e1019;           /* raised: cards, inputs */
-  --ink-3: #151826;           /* hover */
+  --ink-0: #0f1011;           /* page, sidebar */
+  --ink-1: #151618;           /* main surface */
+  --ink-2: #1b1c1f;           /* raised: composer, menus, dialogs */
+  --ink-3: #232529;           /* user message, avatar */
   --hair: rgba(255, 255, 255, .07);
-  --hair-2: rgba(255, 255, 255, .12);
+  --hair-2: rgba(255, 255, 255, .11);
   --hair-3: rgba(255, 255, 255, .2);
+  --hover: rgba(255, 255, 255, .05);
 
-  --fg: #eef0f7;
-  --fg-2: #bcc1d4;
-  --fg-3: #868ca3;
+  --fg: #e6e7e9;
+  --fg-2: #b3b5bb;
+  --fg-3: #8b8e96;
 
-  --blue: #4f5fe0;            /* electric blue: the one light source */
-  --blue-2: #6070e8;
-  --blue-hi: #aab3f2;         /* blue used as text */
-  --blue-soft: rgba(99, 112, 232, .12);
-  --blue-line: rgba(140, 150, 235, .32);
-  --blue-glow: none;
+  --blue: #6474dc;
+  --blue-hi: #a6b0ec;         /* blue used as text */
+  --blue-soft: rgba(100, 116, 220, .12);
+  --blue-ring: rgba(100, 116, 220, .28);
 
-  --ok: #4ade80;
-  --bad: #f87171;
+  --ok: #6fbf8b;
+  --bad: #e58a8a;
 
-  --display: "Archivo", "Arial Black", system-ui, sans-serif;
+  --r: 8px;                   /* controls */
+  --r-lg: 12px;               /* containers */
+
   --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
-/* Pill buttons. .pill-arrow carries a round arrow disc on the right. */
-.pill {
-  display: inline-flex; align-items: center; gap: 10px;
-  height: 46px; padding: 0 8px 0 22px;
-  border-radius: 999px; border: 0; cursor: pointer;
-  font: 700 12.5px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase;
-  text-decoration: none; white-space: nowrap;
-  transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease;
+::selection { background: rgba(100, 116, 220, .38); }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 42px; padding: 0 18px; border: 0; border-radius: var(--r); cursor: pointer;
+  font: 600 14px/1 var(--sans); text-decoration: none; white-space: nowrap;
+  transition: background-color .15s, color .15s;
 }
-.pill:not(.pill-arrow) { padding: 0 22px; }
-.pill .disc {
-  display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
-  transition: transform .25s ease;
-}
-.pill .disc svg { width: 14px; height: 14px; }
-.pill:hover .disc { transform: rotate(45deg); }
-.pill-light { background: #f2f3f8; color: #0a0c16; }
-.pill-light .disc { background: var(--blue); color: #fff; }
-.pill-light:hover { background: #fff; }
-.pill-blue { background: var(--blue); color: #fff;  }
-.pill-blue .disc { background: #fff; color: var(--blue); }
-.pill-blue:hover { background: var(--blue-2); }
-.pill-ghost { background: rgba(255, 255, 255, .04); color: var(--fg); box-shadow: inset 0 0 0 1px var(--hair-2); }
-.pill-ghost:hover { background: rgba(255, 255, 255, .08); }
-.pill:focus-visible { outline: 2px solid var(--blue-hi); outline-offset: 3px; }
+.btn-primary { background: var(--fg); color: #17181a; }
+.btn-primary:hover { background: #f3f3f5; }
+.btn-quiet { color: var(--fg); box-shadow: inset 0 0 0 1px var(--hair-2); background: none; }
+.btn-quiet:hover { background: var(--hover); }
+.btn-sm { height: 36px; padding: 0 14px; font-size: 13.5px; }
 
-/* "( LABEL )" eyebrow with a blue dot */
-.tag-label { display: inline-flex; align-items: center; gap: 10px; font: 600 13px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--fg); }
-.tag-label::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
+.logo { display: inline-flex; align-items: center; gap: 9px; color: var(--fg); text-decoration: none; font: 600 15.5px/1 var(--sans); letter-spacing: -.01em; }
+.logo img { width: 26px; height: 26px; display: block; }
 
-/* Glass chip */
-.glass {
-  display: inline-flex; align-items: center; gap: 10px;
-  padding: 8px 16px 8px 8px; border-radius: 999px;
-  background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px var(--hair-2);
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-  font: 500 13.5px/1 var(--sans); color: var(--fg);
-}
-.glass .disc { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: rgba(255, 255, 255, .1); box-shadow: inset 0 0 0 1px var(--hair-2); }
-.glass .disc svg { width: 14px; height: 14px; }
-
-.live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-
-/* The AI core (canvas drawn by js/orb.js) */
-.orb { position: relative; display: block; }
-.orb canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-
-@media (prefers-reduced-motion: reduce) {
-  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-  .pill, .pill .disc { transition: none; }
-}
+a:focus-visible, button:focus-visible { outline: 2px solid var(--blue-hi); outline-offset: 2px; }

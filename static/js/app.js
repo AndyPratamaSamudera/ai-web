@@ -26,8 +26,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const statusDot = document.getElementById('statusDot');
   const profileBtn = document.getElementById('profileBtn');
   const profileMenu = document.getElementById('profileMenu');
-  const profileModelsBtn = document.getElementById('profileModelsBtn');
-  const profileApiKeysBtn = document.getElementById('profileApiKeysBtn');
 
   const modelChip = document.getElementById('modelChip');
   const modelChipName = document.getElementById('modelChipName');
@@ -149,18 +147,6 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('click', (e) => {
       if (!profileBtn.contains(e.target) && !profileMenu.contains(e.target)) closeProfileMenu();
     });
-    profileModelsBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openModal(modelsModal);
-      switchModelTab('list');
-      closeSidebar();
-    });
-    profileApiKeysBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openModal(apiKeysModal);
-      loadApiKeys();
-      closeSidebar();
-    });
 
     // Model Selector Dropdown
     modelChip.addEventListener('click', (e) => {
@@ -191,6 +177,7 @@ document.addEventListener('DOMContentLoaded', () => {
       e.stopPropagation();
       openModal(modelsModal);
       switchModelTab('list');
+      closeSidebar();
     });
     modelsModalClose.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -201,6 +188,7 @@ document.addEventListener('DOMContentLoaded', () => {
       e.stopPropagation();
       openModal(apiKeysModal);
       loadApiKeys();
+      closeSidebar();
     });
     apiKeysModalClose.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -362,7 +350,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const autoBtn = document.createElement('button');
     autoBtn.type = 'button';
     autoBtn.className = `dropdown-item ${activeModelId === 'auto' ? 'active' : ''}`;
-    autoBtn.innerHTML = `<span>Auto (Smart Router)</span>`;
+    autoBtn.innerHTML = `<span>Auto <small>picks a model for each message</small></span>`;
     autoBtn.addEventListener('click', () => selectModel('auto'));
     dropdownModelList.appendChild(autoBtn);
 
@@ -395,10 +383,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const ICONS = {
-    test: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>',
-    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>',
-    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>',
+    test: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>',
   };
+
+  const FORMAT_LABELS = { openai: 'OpenAI format', google: 'Gemini format', anthropic: 'Anthropic format', local: 'Local server' };
 
   function renderModelCards() {
     modelCardsContainer.innerHTML = '';
@@ -417,7 +407,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div class="model-card-title">${escapeHTML(m.name)}</div>
           <div class="model-card-meta">
             <span>${escapeHTML(m.vendor || 'Custom')}</span>
-            <span class="fmt-badge">${escapeHTML(m.api_format)}</span>
+            <span class="fmt-badge">${escapeHTML(FORMAT_LABELS[m.api_format] || m.api_format)}</span>
             ${caps.map((c) => `<span class="cap-badge">${escapeHTML(c)}</span>`).join('')}
           </div>
         </div>
@@ -810,7 +800,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let metaHTML = '';
     if (msg.role === 'assistant') {
       const modelLabel = msg.model || 'AI';
-      metaHTML = `<div class="msg-meta"><img class="msg-avatar" src="img/logo.svg" alt="" width="26" height="26" /><span class="msg-model-tag">${escapeHTML(modelLabel)}</span></div>`;
+      metaHTML = `<div class="msg-meta"><span class="msg-model-tag">${escapeHTML(modelLabel)}</span></div>`;
     }
 
     const bubble = document.createElement('div');
@@ -1119,7 +1109,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="code-block-wrap">
           <div class="code-header">
             <span>${escapeHTML(block.lang)}</span>
-            <button type="button" class="btn-copy-code" data-code="${encodeURIComponent(block.code)}">copy</button>
+            <button type="button" class="btn-copy-code" data-code="${encodeURIComponent(block.code)}">Copy</button>
           </div>
           <pre><code>${block.code}</code></pre>
         </div>
@@ -1135,8 +1125,8 @@ document.addEventListener('DOMContentLoaded', () => {
       btn.onclick = () => {
         const code = decodeURIComponent(btn.getAttribute('data-code'));
         navigator.clipboard.writeText(code);
-        btn.textContent = 'copied';
-        setTimeout(() => (btn.textContent = 'copy'), 2000);
+        btn.textContent = 'Copied';
+        setTimeout(() => (btn.textContent = 'Copy'), 2000);
       };
     });
   }
