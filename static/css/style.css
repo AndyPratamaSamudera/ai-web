@@ -269,7 +269,7 @@ svg { display: block; flex: none; }
 }
 .modal-close svg { width: 17px; height: 17px; }
 .modal-close:hover { color: var(--fg); background: var(--hover); }
-.modal-body { flex: 1; min-height: 0; overflow-y: auto; padding: 22px 26px 26px; }
+.modal-body { flex: 1; min-height: 0; overflow-y: auto; margin-bottom: 24px; padding: 22px 26px 12px; } /* margin: a gap below the scroll area at every scroll position */
 
 .modal-section + .modal-section { margin-top: 26px; }
 .section-label, .list-label { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; font-size: 12.5px; font-weight: 600; color: var(--fg-2); }
@@ -445,7 +445,7 @@ svg { display: block; flex: none; }
   .modal-header { padding: 18px 16px 14px 18px; }
   .modal-title { font-size: 19px; }
   .modal-sub { font-size: 13.5px; }
-  .modal-body { padding: 18px 18px 20px; }
+  .modal-body { margin-bottom: 18px; padding: 18px 18px 10px; }
   .form-row { grid-template-columns: minmax(0, 1fr); }
   .form-actions .btn-subtle, .form-actions .btn-solid { flex: 1 1 auto; }
   .form-actions .btn-test-conn { flex-basis: 100%; margin-right: 0; }
