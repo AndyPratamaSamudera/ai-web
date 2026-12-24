@@ -25,6 +25,7 @@
         <button class="side-link" id="newChatBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.6a2 2 0 0 1 2.9 2.9L8 18l-4 1 1-4Z"/></svg><span>New chat</span></button>
         <button class="side-link" id="openModelsBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 8.5 4.5L12 12 3.5 7.5Z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/><path d="m3.5 16.5 8.5 4.5 8.5-4.5"/></svg><span>Models</span></button>
         <button class="side-link" id="openApiKeysBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.8-9.8"/><path d="m17 6 3 3"/><path d="m15 8 2 2"/></svg><span>API keys</span></button>
+        <button class="side-link" id="openConnectBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5M15 3v5"/><path d="M6 8h12v3a6 6 0 0 1-12 0Z"/><path d="M12 17v4"/></svg><span>Connect an app</span></button>
       </nav>
 
       <div class="sidebar-section-title">Recent</div>
@@ -269,6 +270,74 @@
           <code>conversationId</code> is optional. Reuse the same value to continue a conversation: send only the new message, the history is loaded on the server.
           Leave it out and a new conversation is created; its ID is returned in the <code>conversation</code> / <code>done</code> event and the <code>X-Conversation-Id</code> header.
         </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Connect an App Modal ===== -->
+  <div class="modal" id="connectModal" role="dialog" aria-modal="true" aria-labelledby="connectModalTitle" hidden>
+    <div class="modal-header">
+      <div class="modal-head-text">
+        <div class="modal-title" id="connectModalTitle">Connect an app</div>
+        <p class="modal-sub">Use your AI inside another app. No coding: copy three values and paste them there.</p>
+      </div>
+      <button type="button" class="modal-close" id="connectModalClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+
+    <div class="modal-body">
+      <div class="connect-note" id="connectNoModels" hidden>
+        <span>Add a model first. Without one, the connected app has no AI to answer it.</span>
+        <button type="button" class="btn-subtle" id="connectAddModel">Add model</button>
+      </div>
+
+      <div class="modal-section">
+        <div class="section-label">1. Choose your app</div>
+        <div class="connect-apps" id="connectApps">
+          <!-- Rendered by JS -->
+        </div>
+      </div>
+
+      <div id="connectDetails" hidden>
+        <div class="modal-section">
+          <div class="section-label">2. Copy these values</div>
+          <div class="connect-field">
+            <label for="connectUrl">Address (Base URL)</label>
+            <div class="key-copy-group">
+              <input type="text" id="connectUrl" readonly />
+              <button type="button" class="btn-subtle" data-copy="connectUrl">Copy</button>
+            </div>
+          </div>
+          <div class="connect-field">
+            <label for="connectKey">API key</label>
+            <button type="button" class="btn-solid" id="connectCreateKey">Create key</button>
+            <div class="key-copy-group" id="connectKeyGroup" hidden>
+              <input type="text" id="connectKey" readonly />
+              <button type="button" class="btn-subtle" data-copy="connectKey">Copy</button>
+            </div>
+            <p class="connect-hint">Treat it like a password: whoever has it can use your account's AI. It is shown only now. To disconnect the app later, delete the key in API keys.</p>
+          </div>
+          <div class="connect-field">
+            <label for="connectModel">Model</label>
+            <div class="key-copy-group">
+              <input type="text" id="connectModel" value="auto" readonly />
+              <button type="button" class="btn-subtle" data-copy="connectModel">Copy</button>
+            </div>
+            <p class="connect-hint"><b>auto</b> picks one of your models for each message.</p>
+          </div>
+          <div class="connect-note" id="connectLocalNote" hidden>This address only works for apps on the same computer as AI Web. Online apps and other devices cannot reach it.</div>
+        </div>
+
+        <div class="modal-section">
+          <div class="section-label" id="connectStepsTitle"></div>
+          <ol class="connect-steps" id="connectSteps"></ol>
+        </div>
+
+        <div class="modal-section">
+          <div class="section-label">4. Check that it works</div>
+          <button type="button" class="btn-subtle" id="connectTest" disabled>Test the key</button>
+          <p class="connect-hint">Sends one short message through your AI. Create the key first.</p>
+          <div class="form-status" id="connectStatus" role="status" hidden></div>
+        </div>
       </div>
     </div>
   </div>

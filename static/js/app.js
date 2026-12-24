@@ -72,6 +72,54 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnCopyKey = document.getElementById('btnCopyKey');
   const keyListContainer = document.getElementById('keyListContainer');
 
+  const connectModal = document.getElementById('connectModal');
+  const connectApps = document.getElementById('connectApps');
+  const connectDetails = document.getElementById('connectDetails');
+  const connectUrl = document.getElementById('connectUrl');
+  const connectKey = document.getElementById('connectKey');
+  const connectKeyGroup = document.getElementById('connectKeyGroup');
+  const connectCreateKey = document.getElementById('connectCreateKey');
+  const connectTest = document.getElementById('connectTest');
+  const connectStatus = document.getElementById('connectStatus');
+
+  // Apps in "Connect an app". Steps are trusted HTML; menu names follow each app's docs.
+  const CONNECT_APPS = [
+    { id: 'chatbox', name: 'Chatbox', about: 'Chat on your computer', steps: [
+      'Open Chatbox, then <b>Settings</b> → <b>Model Provider</b> → <b>Add</b>.',
+      'Choose <b>OpenAI API Compatible</b> and name it AI Web.',
+      'Paste the address into <b>API Host</b> and the key into <b>API Key</b>. Leave <b>API Path</b> as it is.',
+      'Add a model named <b>auto</b>, then pick it in a new chat.',
+    ] },
+    { id: 'openwebui', name: 'Open WebUI', about: 'Self-hosted chat', steps: [
+      'Sign in as an admin and open <b>Admin Settings</b> → <b>Connections</b>.',
+      'Under <b>OpenAI</b>, click <b>Add Connection</b>.',
+      'Paste the address into <b>URL</b> and the key into <b>API Key</b>, then save.',
+      'Start a new chat and choose the model <b>auto</b>.',
+    ] },
+    { id: 'n8n', name: 'n8n', about: 'Automation', steps: [
+      'Create a new <b>OpenAI</b> credential. Paste the key into <b>API Key</b> and the address into <b>Base URL</b>, then save.',
+      'Add an <b>OpenAI Chat Model</b> node to your workflow and select that credential.',
+      'Set the model to <b>auto</b>.',
+      'Turn <b>Use Responses API</b> off. AI Web uses Chat Completions.',
+      'If you use it with an AI Agent that has tools, tick <b>Tools</b> on at least one model in the Models menu here.',
+    ] },
+    { id: 'cline', name: 'Cline', about: 'Coding in VS Code', steps: [
+      'Open the Cline panel in VS Code and go to its settings.',
+      'Set <b>API Provider</b> to <b>OpenAI Compatible</b>.',
+      'Paste the address into <b>Base URL</b>, the key into <b>API Key</b>, and type <b>auto</b> as the <b>Model ID</b>.',
+      'Tick <b>Tools</b> on at least one model in the Models menu here, so Cline can work with your files.',
+    ] },
+    { id: 'other', name: 'Another app', about: 'OpenAI-compatible', steps: [
+      'Open the AI or model settings of the app.',
+      'Look for <b>OpenAI Compatible</b>, <b>Custom OpenAI</b> or <b>Chat Completions</b>. If the app has none of these, it cannot be connected this way.',
+      'Paste the address where it asks for <b>Base URL</b>, <b>API Host</b> or <b>Endpoint</b>.',
+      'Paste the key into <b>API Key</b> and type <b>auto</b> as the model.',
+      'If it asks for the full address, add <b>/chat/completions</b> to the end.',
+    ] },
+  ];
+  let connectApp = null;
+  const connectKeys = {}; // app id -> { id, raw }, kept only until the page is reloaded
+
   // --- Initial Setup ---
   initApp();
 
@@ -89,6 +137,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (apiKeysModal) {
       apiKeysModal.hidden = true;
       apiKeysModal.style.display = 'none';
+    }
+    if (connectModal) {
+      connectModal.hidden = true;
+      connectModal.style.display = 'none';
     }
     if (modalBackdrop) {
       modalBackdrop.hidden = true;
@@ -195,6 +247,33 @@ document.addEventListener('DOMContentLoaded', () => {
       closeAllModals();
     });
 
+    // Connect an app
+    setConnectUrl(window.location.origin);
+    document.getElementById('openConnectBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      openConnect();
+      closeSidebar();
+    });
+    document.getElementById('connectModalClose').addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeAllModals();
+    });
+    document.getElementById('connectAddModel').addEventListener('click', (e) => {
+      e.stopPropagation();
+      openModal(modelsModal);
+      resetModelForm();
+      switchModelTab('form');
+    });
+    connectCreateKey.addEventListener('click', handleConnectCreateKey);
+    connectTest.addEventListener('click', handleConnectTest);
+    connectModal.querySelectorAll('[data-copy]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await copyText(document.getElementById(btn.dataset.copy).value);
+        btn.textContent = 'Copied';
+        setTimeout(() => (btn.textContent = 'Copy'), 2000);
+      });
+    });
+
     modalBackdrop.addEventListener('click', closeAllModals);
 
     // Escape Key to close all modals
@@ -217,7 +296,10 @@ document.addEventListener('DOMContentLoaded', () => {
     fetch('/api/me')
       .then((res) => (res.ok ? res.json() : null))
       .then((me) => {
-        if (me && me.publicUrl) renderCurlSnippet(me.publicUrl);
+        if (me && me.publicUrl) {
+          renderCurlSnippet(me.publicUrl);
+          setConnectUrl(me.publicUrl);
+        }
         if (me && me.user) renderProfile(me);
       })
       .catch(() => {});
@@ -682,10 +764,121 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!confirm('Delete this API key?')) return;
     try {
       const res = await fetch(`/api/api-keys/${encodeURIComponent(id)}`, { method: 'DELETE' });
-      if (res.ok) await loadApiKeys();
+      if (res.ok) {
+        for (const app of Object.keys(connectKeys)) {
+          if (connectKeys[app].id === id) delete connectKeys[app];
+        }
+        await loadApiKeys();
+      }
     } catch (e) {
       console.error(e);
     }
+  }
+
+  // --- Connect an App ---
+  function isLoopback(url) {
+    try {
+      return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname);
+    } catch {
+      return false;
+    }
+  }
+
+  function setConnectUrl(baseUrl) {
+    // PUBLIC_URL defaults to localhost; this page's own address is better than that.
+    const base = isLoopback(baseUrl) ? window.location.origin : baseUrl;
+    connectUrl.value = `${String(base).replace(/\/+$/, '')}/v1`;
+    document.getElementById('connectLocalNote').hidden = !isLoopback(base);
+  }
+
+  function openConnect() {
+    openModal(connectModal);
+    const usable = models.some((m) => m.has_key || m.api_format === 'local');
+    document.getElementById('connectNoModels').hidden = usable;
+    renderConnect();
+  }
+
+  function renderConnect() {
+    connectApps.innerHTML = '';
+    CONNECT_APPS.forEach((app) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'connect-app';
+      btn.setAttribute('aria-pressed', String(app === connectApp));
+      btn.innerHTML = `<b>${app.name}</b><span>${app.about}</span>`;
+      btn.addEventListener('click', () => {
+        connectApp = app;
+        connectStatus.hidden = true;
+        renderConnect();
+        connectApps.querySelector('[aria-pressed="true"]').focus();
+      });
+      connectApps.appendChild(btn);
+    });
+
+    connectDetails.hidden = !connectApp;
+    if (!connectApp) return;
+    const key = connectKeys[connectApp.id];
+    connectKey.value = key ? key.raw : '';
+    connectKeyGroup.hidden = !key;
+    connectCreateKey.hidden = !!key;
+    connectTest.disabled = !key;
+    if (!key) connectStatus.hidden = true;
+    document.getElementById('connectStepsTitle').textContent =
+      connectApp.id === 'other' ? '3. Paste them into the app' : `3. Paste them into ${connectApp.name}`;
+    document.getElementById('connectSteps').innerHTML = connectApp.steps.map((s) => `<li>${s}</li>`).join('');
+  }
+
+  function showConnectStatus(msg, ok) {
+    connectStatus.textContent = msg;
+    connectStatus.className = `form-status ${ok ? 'success' : 'error'}`;
+    connectStatus.hidden = false;
+  }
+
+  async function handleConnectCreateKey() {
+    const app = connectApp;
+    connectCreateKey.disabled = true;
+    try {
+      const res = await fetch('/api/api-keys', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: app.name }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      connectKeys[app.id] = { id: data.id, raw: data.raw_key };
+      connectStatus.hidden = true;
+      renderConnect();
+    } catch (e) {
+      showConnectStatus(`Could not create the key: ${e.message}`, false);
+    } finally {
+      connectCreateKey.disabled = false;
+    }
+  }
+
+  // Sends the same request the other app will send, signed in by the key alone.
+  async function handleConnectTest() {
+    const app = connectApp;
+    connectTest.disabled = true;
+    connectTest.textContent = 'Testing…';
+    connectStatus.hidden = true;
+    let msg, ok = false;
+    try {
+      const res = await fetch('/v1/chat/completions', {
+        method: 'POST',
+        credentials: 'omit',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${connectKeys[app.id].raw}` },
+        body: JSON.stringify({ model: 'auto', messages: [{ role: 'user', content: 'Reply with the single word: connected' }] }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((data.error && data.error.message) || data.error || `HTTP ${res.status}`);
+      ok = true;
+      msg = `The key works and your AI answered. Now send a message from ${app.id === 'other' ? 'the app' : app.name}.`;
+    } catch (e) {
+      msg = `Not working yet: ${e.message}`;
+    }
+    connectTest.textContent = 'Test the key';
+    connectTest.disabled = !connectApp || !connectKeys[connectApp.id];
+    if (connectApp === app) showConnectStatus(msg, ok);
   }
 
   // --- Chats & History ---

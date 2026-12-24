@@ -36,6 +36,7 @@ A self-hosted, ultra-lightweight, high-speed AI chat web app written in **Go**. 
   - HttpOnly session cookies with sliding expiration.
 - **External & terminal access (API keys)**:
   - Create and manage API keys from the web UI for use with `curl`, terminal scripts, or bots.
+- **Connect an app**: a guided menu for people who are not developers. Choose an app (Chatbox, Open WebUI, n8n, Cline or any OpenAI-compatible app), create a key with one click, copy the address, key and model, follow the steps, then test the key.
 
 ---
 
