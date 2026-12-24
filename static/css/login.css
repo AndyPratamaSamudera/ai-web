@@ -43,6 +43,7 @@ body { display: flex; flex-direction: column; background: var(--ink-1); color: v
 .link-btn.center { justify-self: center; }
 .login-footer { margin-top: 22px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; font-size: 13.5px; color: var(--fg-3); }
 .login-note { margin-top: 18px; font-size: 12.5px; line-height: 1.6; color: var(--fg-3); }
+.login-note b { color: var(--fg-2); font-weight: 600; }
 
 @media (max-width: 640px) {
   .login-top { padding: 18px 20px; }

@@ -79,7 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const sentTo = (email, minutes) =>
-    `We sent a 6-digit code to <b>${esc(email)}</b>. It is valid for ${minutes || 15} minutes; check your spam folder too.`;
+    `We sent a 6-digit code to <b>${esc(email)}</b>. It is valid for ${minutes || 15} minutes.`;
 
   const actions = {
     async signin() {
