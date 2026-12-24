@@ -1,19 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#1b1c1f"/>
-  <g transform="translate(32 32) scale(.86) translate(-32 -32)">
-  <defs>
-    <mask id="p" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
-      <rect width="64" height="64" fill="#fff"/>
-      <path d="M5 32A27 8.5 0 0 0 59 32" transform="rotate(-20 32 32)" fill="none" stroke="#000" stroke-width="9"/>
-    </mask>
-    <mask id="r" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
-      <rect width="64" height="64" fill="#fff"/><circle cx="32" cy="32" r="19.5" fill="#000"/>
-    </mask>
-  </defs>
-  <circle cx="32" cy="32" r="17" fill="#7685e4" mask="url(#p)"/>
-  <g fill="none" stroke="#dfe2f3" stroke-width="3.6" stroke-linecap="round">
-    <g mask="url(#r)"><path d="M5 32A27 8.5 0 0 1 59 32" transform="rotate(-20 32 32)"/></g>
-    <path d="M5 32A27 8.5 0 0 0 59 32" transform="rotate(-20 32 32)"/>
-  </g>
-  </g>
+  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="3" y1="35" x2="61" y2="29"><stop stop-color="#e3a4ee"/><stop offset=".28" stop-color="#9a80e4"/><stop offset=".5" stop-color="#4560f5"/><stop offset=".72" stop-color="#0a86ef"/><stop offset="1" stop-color="#06b8e0"/></linearGradient></defs>
+  <rect width="64" height="64" rx="14" fill="#0b1020"/>
+  <path d="M27.50 22.50Q33.00 18.00 32.00 12.00Q32.00 7.00 36.00 3.00M32.10 13.00Q30.00 7.00 25.00 6.50M37.98 23.35Q44.62 25.87 49.32 22.00Q53.65 19.50 59.11 20.96M48.50 22.59Q52.65 17.77 50.58 13.19M42.48 32.85Q43.62 39.87 49.32 42.00Q53.65 44.50 55.11 49.96M48.40 41.59Q54.65 42.77 57.58 38.69M36.50 41.50Q31.00 46.00 32.00 52.00Q32.00 57.00 28.00 61.00M31.90 51.00Q34.00 57.00 39.00 57.50M26.02 40.65Q19.38 38.13 14.68 42.00Q10.35 44.50 4.89 43.04M15.50 41.41Q11.35 46.23 13.42 50.81M21.52 31.15Q20.38 24.13 14.68 22.00Q10.35 19.50 8.89 14.04M15.60 22.41Q9.35 21.23 6.42 25.31" fill="none" stroke="url(#g)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" transform="translate(32 32) scale(.84) translate(-32 -32)"/>
 </svg>
